@@ -1,14 +1,17 @@
+from scope import Scope
+from types_models import *
+
 NUMBER = "number"
 TEXT = "text"
-FUNCTION = "function"
+FUNCTION = "fun"
 SET = "set"
-INFINITE = "infinite"
+INFINITE = "inf"
 TUPLE = "tuple"
 OBJECT = "object"
 NULL = "null"
-REFERENCE = "reference"
-BOOLEAN = "boolean"
-INDETERMINATE = "indeternimate"
+REFERENCE = "ref"
+BOOLEAN = "bool"
+INDETERMINATE = "nah"
 EXPRESION = "expresion"
 ERROR = "error"
 UNKNOW = "any"
@@ -36,166 +39,158 @@ BINARY_OPERATIONS = [
 UNARY_OPERATIONS = ["not", "pos", "neg", "fact", "sqrt"]
 
 TYPE_BINARY_MATRIX = {
-    ('add', NUMBER, NUMBER): {NUMBER},
-    ('sub', NUMBER, NUMBER): {NUMBER},
-    ('mul', NUMBER, NUMBER): {NUMBER},
-    ('div', NUMBER, NUMBER): {NUMBER},
-    ('mod', NUMBER, NUMBER): {NUMBER},
-    ('pow', NUMBER, NUMBER): {NUMBER},
-    ('and', NUMBER, NUMBER): {BOOLEAN},
-    ('or', NUMBER, NUMBER): {BOOLEAN},
-    ('then', NUMBER, NUMBER): {BOOLEAN},
-    ('equal', NUMBER, NUMBER): {BOOLEAN},
-    ('nEqual', NUMBER, NUMBER): {BOOLEAN},
-    ('greater', NUMBER, NUMBER): {BOOLEAN},
-    ('less', NUMBER, NUMBER): {BOOLEAN},
-    ('greaterEqual', NUMBER, NUMBER): {BOOLEAN},
-    ('lessEqual', NUMBER, NUMBER): {BOOLEAN},
+    ('add', NUMBER, NUMBER): BaseType(NUMBER),
+    ('sub', NUMBER, NUMBER): BaseType(NUMBER),
+    ('mul', NUMBER, NUMBER): BaseType(NUMBER),
+    ('div', NUMBER, NUMBER): BaseType(NUMBER),
+    ('mod', NUMBER, NUMBER): BaseType(NUMBER),
+    ('pow', NUMBER, NUMBER): BaseType(NUMBER),
+    ('and', NUMBER, NUMBER): BaseType(BOOLEAN),
+    ('or', NUMBER, NUMBER): BaseType(BOOLEAN),
+    ('then', NUMBER, NUMBER): BaseType(BOOLEAN),
+    ('equal', NUMBER, NUMBER): BaseType(BOOLEAN),
+    ('nEqual', NUMBER, NUMBER): BaseType(BOOLEAN),
+    ('greater', NUMBER, NUMBER): BaseType(BOOLEAN),
+    ('less', NUMBER, NUMBER): BaseType(BOOLEAN),
+    ('greaterEqual', NUMBER, NUMBER): BaseType(BOOLEAN),
+    ('lessEqual', NUMBER, NUMBER): BaseType(BOOLEAN),
 
-    ('union', SET, SET): {SET},
-    ('inter', SET, SET): {SET},
-    ('symDiff', SET, SET): {SET},
-    ('cross', SET, SET): {SET},
+    ('union', SET, SET): SetType(BaseType(UNKNOW)),
+    ('inter', SET, SET): SetType(BaseType(UNKNOW)),
+    ('symDiff', SET, SET): SetType(BaseType(UNKNOW)),
+    ('cross', SET, SET): SetType(TupleType([BaseType(UNKNOW)])),
+    ('sub', SET, SET): SetType(BaseType(UNKNOW)),
+    ('pow', SET, NUMBER): SetType(BaseType(UNKNOW)),
 
-    ('in', SET, SET): {BOOLEAN},
-    ('in', NUMBER, SET): {BOOLEAN},
-    ('in', TEXT, SET): {BOOLEAN},
-    ('in', REFERENCE, SET): {BOOLEAN},
-    ('in', FUNCTION, SET): {BOOLEAN},
-    ('in', BOOLEAN, SET): {BOOLEAN},
-    ('in', TUPLE, SET): {BOOLEAN},
-    ('in', INFINITE, SET): {BOOLEAN},
-    ('in', INDETERMINATE, SET): {BOOLEAN},
-    ('in', NULL, SET): {BOOLEAN},
-    ('in', EXPRESION, SET): {BOOLEAN},
-    ('in', OBJECT, SET): {BOOLEAN},
-    ('in', UNKNOW, SET): {BOOLEAN},
+    ('in', SET, SET): BaseType(BOOLEAN),
+    ('in', NUMBER, SET): BaseType(BOOLEAN),
+    ('in', TEXT, SET): BaseType(BOOLEAN),
+    ('in', REFERENCE, SET): BaseType(BOOLEAN),
+    ('in', FUNCTION, SET): BaseType(BOOLEAN),
+    ('in', BOOLEAN, SET): BaseType(BOOLEAN),
+    ('in', TUPLE, SET): BaseType(BOOLEAN),
+    ('in', INFINITE, SET): BaseType(BOOLEAN),
+    ('in', INDETERMINATE, SET): BaseType(BOOLEAN),
+    ('in', NULL, SET): BaseType(BOOLEAN),
+    ('in', EXPRESION, SET): BaseType(BOOLEAN),
+    ('in', OBJECT, SET): BaseType(BOOLEAN),
+    ('in', UNKNOW, SET): BaseType(BOOLEAN),
 
-    ('notin', SET, SET): {BOOLEAN},
-    ('notin', NUMBER, SET): {BOOLEAN},
-    ('notin', TEXT, SET): {BOOLEAN},
-    ('notin', REFERENCE, SET): {BOOLEAN},
-    ('notin', FUNCTION, SET): {BOOLEAN},
-    ('notin', BOOLEAN, SET): {BOOLEAN},
-    ('notin', TUPLE, SET): {BOOLEAN},
-    ('notin', INFINITE, SET): {BOOLEAN},
-    ('notin', INDETERMINATE, SET): {BOOLEAN},
-    ('notin', NULL, SET): {BOOLEAN},
-    ('notin', EXPRESION, SET): {BOOLEAN},
-    ('notin', OBJECT, SET): {BOOLEAN},
+    ('notin', SET, SET): BaseType(BOOLEAN),
+    ('notin', NUMBER, SET): BaseType(BOOLEAN),
+    ('notin', TEXT, SET): BaseType(BOOLEAN),
+    ('notin', REFERENCE, SET): BaseType(BOOLEAN),
+    ('notin', FUNCTION, SET): BaseType(BOOLEAN),
+    ('notin', BOOLEAN, SET): BaseType(BOOLEAN),
+    ('notin', TUPLE, SET): BaseType(BOOLEAN),
+    ('notin', INFINITE, SET): BaseType(BOOLEAN),
+    ('notin', INDETERMINATE, SET): BaseType(BOOLEAN),
+    ('notin', NULL, SET): BaseType(BOOLEAN),
+    ('notin', EXPRESION, SET): BaseType(BOOLEAN),
+    ('notin', OBJECT, SET): BaseType(BOOLEAN),
 
-    ('del', SET, SET): {BOOLEAN},
-    ('del', SET, NUMBER): {BOOLEAN},
-    ('del', SET, TEXT): {BOOLEAN},
-    ('del', SET, REFERENCE): {BOOLEAN},
-    ('del', SET, FUNCTION): {BOOLEAN},
-    ('del', SET, BOOLEAN): {BOOLEAN},
-    ('del', SET, TUPLE): {BOOLEAN},
-    ('del', SET, INFINITE): {BOOLEAN},
-    ('del', SET, INDETERMINATE): {BOOLEAN},
-    ('del', SET, NULL): {BOOLEAN},
-    ('del', SET, EXPRESION): {BOOLEAN},
-    ('del', SET, OBJECT): {BOOLEAN},
+    ('del', SET, SET): BaseType(BOOLEAN),
+    ('del', SET, NUMBER): BaseType(BOOLEAN),
+    ('del', SET, TEXT): BaseType(BOOLEAN),
+    ('del', SET, REFERENCE): BaseType(BOOLEAN),
+    ('del', SET, FUNCTION): BaseType(BOOLEAN),
+    ('del', SET, BOOLEAN): BaseType(BOOLEAN),
+    ('del', SET, TUPLE): BaseType(BOOLEAN),
+    ('del', SET, INFINITE): BaseType(BOOLEAN),
+    ('del', SET, INDETERMINATE): BaseType(BOOLEAN),
+    ('del', SET, NULL): BaseType(BOOLEAN),
+    ('del', SET, EXPRESION): BaseType(BOOLEAN),
+    ('del', SET, OBJECT): BaseType(BOOLEAN),
 
-    ('add', TEXT, TEXT): {TEXT},
-    ('add', TEXT, NUMBER): {TEXT},
-    ('add', NUMBER, TEXT): {TEXT},
-    ('mul', TEXT, NUMBER): {TEXT},
+    ('add', TEXT, TEXT): BaseType(TEXT),
+    ('add', TEXT, NUMBER): BaseType(TEXT),
+    ('add', NUMBER, TEXT): BaseType(TEXT),
+    ('mul', TEXT, NUMBER): BaseType(TEXT),
 
-    ('add', EXPRESION, NUMBER): {EXPRESION},
-    ('add', EXPRESION, TEXT): {EXPRESION},
-    ('add', EXPRESION, INFINITE): {EXPRESION},
-    ('add', NUMBER, EXPRESION): {EXPRESION},
-    ('add', TEXT, EXPRESION): {EXPRESION},
-    ('add', INFINITE, EXPRESION): {EXPRESION},
+    ('add', EXPRESION, NUMBER): BaseType(EXPRESION),
+    ('add', EXPRESION, TEXT): BaseType(EXPRESION),
+    ('add', EXPRESION, INFINITE): BaseType(EXPRESION),
+    ('add', NUMBER, EXPRESION): BaseType(EXPRESION),
+    ('add', TEXT, EXPRESION): BaseType(EXPRESION),
+    ('add', INFINITE, EXPRESION): BaseType(EXPRESION),
 
-    ('and', BOOLEAN, BOOLEAN): {BOOLEAN},
-    ('or', BOOLEAN, BOOLEAN): {BOOLEAN},
-    ('then', BOOLEAN, BOOLEAN): {BOOLEAN},
-    ('equal', BOOLEAN, BOOLEAN): {BOOLEAN},
-    ('nEqual', BOOLEAN, BOOLEAN): {BOOLEAN},
+    ('and', BOOLEAN, BOOLEAN): BaseType(BOOLEAN),
+    ('or', BOOLEAN, BOOLEAN): BaseType(BOOLEAN),
+    ('then', BOOLEAN, BOOLEAN): BaseType(BOOLEAN),
+    ('equal', BOOLEAN, BOOLEAN): BaseType(BOOLEAN),
+    ('nEqual', BOOLEAN, BOOLEAN): BaseType(BOOLEAN),
 
-    ('pow', NUMBER, INFINITE): {NUMBER, INDETERMINATE}
+    ('pow', NUMBER, INFINITE): UnionType({BaseType(NUMBER), BaseType(INDETERMINATE)})
 }
 
 TYPE_UNARY_MATRIX = {
-    ('not', NUMBER): {BOOLEAN},
-    ('pos', NUMBER): {NUMBER},
-    ('neg', NUMBER): {NUMBER},
-    ('fact', NUMBER): {NUMBER},
-    ('sqrt', NUMBER): {NUMBER},
+    ('not', NUMBER): BaseType(BOOLEAN),
+    ('pos', NUMBER): BaseType(NUMBER),
+    ('neg', NUMBER): BaseType(NUMBER),
+    ('fact', NUMBER): BaseType(NUMBER),
+    ('sqrt', NUMBER): BaseType(NUMBER),
 }
 
-from scope import Scope
-
-def _get_single_type(node: dict) -> set[str]:
+def _get_single_type(node: dict) -> HezaType:
     if not node or 'type' not in node:
-        return {UNKNOW}
+        return BaseType(UNKNOW)
     
     t = node['type']
-    if t == 'number': return {NUMBER}
-    elif t == 'bool': return {BOOLEAN}
-    elif t == 'expresion': return {EXPRESION}
-    elif t == 'text': return {TEXT}
-    elif t == 'null': return {NULL}
-    elif t == 'indeterminate': return {INDETERMINATE}
-    elif t == 'infinite': return {INFINITE}
-    elif t == 'ARROBA': return {NUMBER}
-    elif t == 'abs': return {NUMBER}
-    elif t == 'foreach': return {BOOLEAN}
-    elif t == 'exist': return {BOOLEAN}
-    elif t == 'definiteIntegral': return {EXPRESION}
-    elif t == 'indefiniteIntegral': return {EXPRESION}
-    elif t == 'derivative': return {EXPRESION}
-    elif t == 'lim': return {EXPRESION}
-    elif t == 'totalEval': return {EXPRESION}
-    elif t == 'eval': return {EXPRESION}
-    elif t == 'object_instantiation': return { f"object[{node.get('object_name', 'Objecto Anonimo')}]" }
-    elif t in ['range', 'set', 'filter', 'transformation']: return { SET }
-    elif t == 'tuple': return { TUPLE }
+    if t == 'number': return LiteralType(BaseType(NUMBER), node.get('value', 0))
+    elif t == 'bool': return LiteralType(BaseType(BOOLEAN), node.get('value', True))
+    elif t == 'expresion': return LiteralType(BaseType(EXPRESION), f"'{node.get('value', "")}'")
+    elif t == 'text': return LiteralType(BaseType(TEXT), f'"{node.get('value', '')}"')
+    elif t == 'null': return BaseType(NULL)
+    elif t == 'indeterminate': return BaseType(INDETERMINATE)
+    elif t == 'infinite': return BaseType(INFINITE)
+    elif t == 'ARROBA': return BaseType(NUMBER)
+    elif t == 'abs': return BaseType(NUMBER)
+    elif t == 'foreach': return BaseType(BOOLEAN)
+    elif t == 'exist': return BaseType(BOOLEAN)
+    elif t == 'definiteIntegral': return BaseType(EXPRESION)
+    elif t == 'indefiniteIntegral': return BaseType(EXPRESION)
+    elif t == 'derivative': return BaseType(EXPRESION)
+    elif t == 'lim': return BaseType(EXPRESION)
+    elif t == 'totalEval': return BaseType(EXPRESION)
+    elif t == 'eval': return BaseType(EXPRESION)
+    elif t == 'object_instantiation': return ObjectType(node.get('object_name', 'Objecto Anonimo'))
+    elif t == 'range': return SetType(BaseType(NUMBER))
     
-    return {UNKNOW}
+    return BaseType(UNKNOW)
 
-def _get_access_type(node: dict, scope: Scope) -> set[str]:
-    result_types = set()
-    set_type = node.get('type')
+def _get_inner_tuple_type(node: list, scope: Scope) -> HezaType:
 
-    if set_type == 'id':
-        simbolo = scope.buscar_simbolo(nombre=node['value'])
-        if not simbolo or 'value' not in simbolo:
-            return {ERROR}
-        
-        var_node = simbolo['value']
+    tuple_types : list[HezaType] = []
 
-        if not isinstance(var_node, dict) or 'type' not in var_node:
-            return {UNKNOW}
-            
-        var_node_type = inferences_type(node=var_node, scope=scope)
+    for val in node:
 
-        if any([val_type not in (SET, TUPLE) for val_type in var_node_type]):
-            return {ERROR}
-        
-        if var_node['type'] == 'set':
-            values = [inferences_type(value, scope=scope) for value in var_node.get('value', [])]
-            for v in values:
-                result_types = result_types.union(v)
-        elif var_node['type'] == 'filter':
-            return _get_access_type(node=var_node.get('set', {}), scope=scope)
-        elif var_node['type'] == 'transformation':
-            return inferences_type(node=var_node.get('expresion', {}), scope=scope)
-    else:
-        result_types.add(UNKNOW)
+        tuple_types.append(inferences_type(val, scope))
 
-    return result_types
+    return TupleType(tuple_types)
 
-def _get_math_function_returns(math_funcion: dict, scope: Scope) -> set[str]:
+def _get_inner_set_type(node: list, scope: Scope) -> HezaType:
+
+    result_types : set[HezaType] = set()
+
+    for val in node:
+        val_type = inferences_type(val, scope=scope)
+
+        if isinstance(val_type, UnionType):
+            result_types = result_types | val_type.posible_types
+
+        else:
+            result_types = result_types | {val_type}
+
+    return SetType(UnionType(result_types) if len(result_types) != 1 else result_types.pop())
+
+def _get_math_function_returns(math_funcion: dict, scope: Scope) -> HezaType:
 
     if not math_funcion or not math_funcion.get('expresions'):
-        return {UNKNOW}
+        return BaseType(UNKNOW)
 
     exprs = math_funcion.get('expresions', [])
 
-    result_types = set()
+    result_types : set[HezaType] = set()
 
     for expr in exprs:
 
@@ -203,12 +198,15 @@ def _get_math_function_returns(math_funcion: dict, scope: Scope) -> set[str]:
 
         result_type = inferences_type(node=result_node, scope=scope)
 
-        result_types = result_types.union(result_type)
+        if isinstance(result_type, UnionType):
+            result_types = result_types | result_type.posible_types
+        else:
+            result_types = result_types | {result_type}
 
-    return result_types
+    return UnionType(result_types) if len(result_types) != 1 else result_types.pop()
 
-def _get_all_returns_type(body: list[dict], scope: Scope) -> set[str]:
-    result_types = set()
+def _get_all_returns_type(body: list[dict], scope: Scope) -> HezaType:
+    result_types : set[HezaType] = set()
 
     if body:
 
@@ -220,18 +218,44 @@ def _get_all_returns_type(body: list[dict], scope: Scope) -> set[str]:
                 values = inst.get('values', [])
                 types = [inferences_type(node=value, scope=scope) for value in values]
                 for t in types:
-                    result_types = result_types.union(t)
+
+                    if isinstance(t, UnionType):
+                        result_types = result_types | t.posible_types
+                    else:
+                        result_types = result_types | {t}
+
             elif 'body' in inst:
-                result_types = result_types.union(_get_all_returns_type(body=inst['body'], scope=scope))
+
+                inner_type = _get_all_returns_type(body=inst['body'], scope=scope)
+
+                if isinstance(inner_type, UnionType):
+                    result_types = result_types | inner_type.posible_types
+                else:
+                    result_types = result_types | {inner_type}
+
             elif inst.get('type') == 'conditional':
+
                 for branch in inst.get('branches', []): 
-                    result_types = result_types.union(_get_all_returns_type(body=branch.get('body', []), scope=scope))
+
+                    branch_types = _get_all_returns_type(body=branch.get('body', []), scope=scope)
+
+                    if isinstance(branch_types, UnionType):
+                        result_types = result_types | branch_types.posible_types
+                    else:
+                        result_types = result_types | {branch_types}
+
                 if 'else_body' in inst:
-                    result_types = result_types.union(_get_all_returns_type(body=inst['else_body'], scope=scope))
 
-    return result_types
+                    else_types = _get_all_returns_type(body=inst['else_body'], scope=scope)
 
-def _get_call_type(node: dict, scope: Scope) -> set[str]:
+                    if isinstance(else_types, UnionType):
+                        result_types = result_types | else_types.posible_types
+                    else:    
+                        result_types = result_types | {else_types}
+
+    return UnionType(result_types) if len(result_types) != 1 else result_types.pop()
+
+def _get_call_type(node: dict, scope: Scope) -> HezaType:
     node_type = node.get('type')
 
     if node_type == 'id':
@@ -239,10 +263,10 @@ def _get_call_type(node: dict, scope: Scope) -> set[str]:
         var_node = scope.buscar_simbolo(nombre=var_name)
 
         if not var_node or not var_node.get('type'):
-            return {ERROR}
+            return BaseType(ERROR)
         
         if var_node['type'] != 'function':
-            return {UNKNOW}
+            return BaseType(UNKNOW)
         
         func_node = var_node['value']
 
@@ -260,23 +284,20 @@ def _get_call_type(node: dict, scope: Scope) -> set[str]:
         return _get_all_returns_type(body=body, scope=func_scope)
 
     else:
-        return {UNKNOW}
-        
-import re
-    
-def _get_attribute_access_type(node: dict, scope: Scope) -> set[str]:
+        return BaseType(UNKNOW)
+            
+def _get_attribute_access_type(node: dict, scope: Scope) -> HezaType:
     if not node or not isinstance(node, dict) or "object" not in node:
-        return { UNKNOW }
+        return BaseType(UNKNOW)
 
     object_node = node['object']
     object_type = inferences_type(node=object_node, scope=scope)
 
     for t in object_type:
-        match = re.search(r'^object\[([a-zA-Z_]\w*)\]$', t)
-        if match:
-            object_name = match.group(1)
 
-            # Usamos el nuevo método de búsqueda profunda
+        if isinstance(t, ObjectType):
+            object_name = t.object_name
+
             obj_decl_node = scope.buscar_objeto_definicion(object_name)
 
             if obj_decl_node and isinstance(obj_decl_node, dict):
@@ -284,69 +305,144 @@ def _get_attribute_access_type(node: dict, scope: Scope) -> set[str]:
                 atributos = obj_decl_node.get('attributes', {})
 
                 if attribute_name not in atributos.keys():
-                    return { ERROR }
+                    continue
 
                 for attr, node_attr in atributos.items():
                     if attr == attribute_name:
-                        val_node = node_attr.get('value') if isinstance(node_attr, dict) and 'value' in node_attr else node_attr
+                        val_node = node_attr.get('value', {}) if isinstance(node_attr, dict) and 'value' in node_attr else node_attr
                         possible_type = inferences_type(node=val_node, scope=scope)
-                        possible_type.add(UNKNOW)
-                        return possible_type
+                        return UnionType({possible_type, BaseType(UNKNOW)})
 
-    return { UNKNOW }
+    return BaseType(UNKNOW)
+
+def _get_cross_product_type(node: dict, scope: Scope) -> HezaType:
+
+    leftType = inferences_type(node=node['leftValue'], scope=scope)
+    rightType = inferences_type(node=node['rightValue'], scope=scope)
+
+    if (isinstance(leftType, BaseType) and leftType.type_name == UNKNOW) \
+        or (isinstance(rightType, BaseType) and rightType.type_name == UNKNOW): return BaseType(UNKNOW)
+
+    if not isinstance(leftType, SetType) or not isinstance(rightType, SetType): return BaseType(ERROR)
+
+    result_type : list[HezaType] = []
+
+    inner_left_type = leftType.inner_type
+    inner_right_type = rightType.inner_type
+
+    if isinstance(inner_left_type, TupleType):
+        result_type += inner_left_type.inner_type
+    else:
+        result_type += [inner_left_type]
+
+    if isinstance(inner_right_type, TupleType):
+        result_type += inner_right_type.inner_type
+    else:
+        result_type += [inner_right_type]
+
+    return SetType(TupleType(result_type))
+
+def _get_set_at_pow_number_type(node: dict, scope: Scope) -> HezaType:
+
+    posibles_sets : set[HezaType] = set()
+
+    leftType = inferences_type(node=node['leftValue'], scope=scope)
+    rightType = inferences_type(node=node['rightValue'], scope=scope)
+
+
+    if isinstance(leftType, SetType) and isinstance(rightType, LiteralType) and rightType.base_type.type_name == NUMBER:
+        base_type : list[HezaType] = []
+
+        if isinstance(leftType.inner_type, TupleType):
+            base_type = leftType.inner_type.inner_type
+        else:
+            base_type = [leftType.inner_type]
+
+        for lit in rightType.literals:
+
+            if not isinstance(lit, int):
+                posibles_sets.add(BaseType(ERROR))
+
+            else:
+                posibles_sets.add(SetType(TupleType(base_type * lit)))
+
+    else:
+        return BaseType(UNKNOW)
+
+    return UnionType(posibles_sets)
 
 TYPE_CACHE = {}
 
-def inferences_type(node: dict, scope: Scope) -> set[str]:
+def inferences_type(node: dict, scope: Scope) -> HezaType:
     if not node or not isinstance(node, dict) or not node.get('type'):
-        return {UNKNOW}
+        return BaseType(UNKNOW)
 
     node_id = id(node)
 
     if node_id in TYPE_CACHE:
         if TYPE_CACHE[node_id] == {"COMPUTING"}:
-            return {UNKNOW}
+            return BaseType(UNKNOW)
         return TYPE_CACHE[node_id]
 
-    result_types = set()
+    if node['type'] == "binaryOperation" and node.get('operation') in BINARY_OPERATIONS:
 
-    if node['type'] == "binaryOperation" and node['operation'] in BINARY_OPERATIONS:
+        if node['operation'] == 'cross': return _get_cross_product_type(node=node, scope=scope)
+
         left = inferences_type(node=node['leftValue'], scope=scope)
         right = inferences_type(node=node['rightValue'], scope=scope)
 
+        if node['operation'] == 'pow' and isinstance(left, SetType) \
+            and isinstance(right, LiteralType) and right.base_type.type_name == NUMBER:
+            return _get_set_at_pow_number_type(node=node, scope=scope)
+
+        result_types : set[HezaType] = set()
+
         for leftType in left:
             for rightType in right:
-                # CORREGIDO: rightType en lugar del conjunto completo 'right'
+
+                leftType = leftType.__repr__()
+                rightType = rightType.__repr__()
+
                 if leftType == UNKNOW or rightType == UNKNOW:
-                    result_types.add(UNKNOW)
+                    result_types.add(BaseType(UNKNOW))
                 elif leftType == ERROR or rightType == ERROR:
-                    result_types.add(ERROR)
+                    result_types.add(BaseType(ERROR))
                 else:
                     key = (node['operation'], leftType, rightType)
-                    result_types = result_types.union(TYPE_BINARY_MATRIX.get(key, {ERROR}))
+                    result_types.add(TYPE_BINARY_MATRIX.get(key, BaseType(ERROR)))
+
+        return UnionType(result_types) if len(result_types) != 1 else result_types.pop()
     
     elif node['type'] == "unaryOperation" and node['operation'] in UNARY_OPERATIONS:
         values = inferences_type(node=node['value'], scope=scope)
+
+        result_types : set[HezaType] = set()
+
         for value in values:
+
+            value = value.__repr__()
+            
             if value == UNKNOW:
-                result_types.add(UNKNOW)
+                result_types.add(BaseType(UNKNOW))
             elif value == ERROR:
-                result_types.add(ERROR)
+                result_types.add(BaseType(UNKNOW))
             else:
                 key = (node['operation'], value)
-                result_types = result_types.union(TYPE_UNARY_MATRIX.get(key, {ERROR}))
+                result_types.add(TYPE_UNARY_MATRIX.get(key, BaseType(ERROR)))
+
+        return UnionType(result_types) if len(result_types) != 1 else result_types.pop()
     
     elif node['type'] == 'id':
         var_name = node['value']
         symbol = scope.buscar_simbolo(nombre=var_name)
 
         if not symbol:
-            return {UNKNOW}
+            return BaseType(UNKNOW)
         
         if symbol.get('type') == 'object':
-            return { f"object[{var_name}]" }
+            return ObjectType(var_name)
         elif symbol.get('type') == 'function':
-            return {FUNCTION}
+            return BaseType(FUNCTION)
         
         symbol_value_dict = symbol.get('value')
         if isinstance(symbol_value_dict, dict) and 'value' in symbol_value_dict:
@@ -355,45 +451,58 @@ def inferences_type(node: dict, scope: Scope) -> set[str]:
             TYPE_CACHE[node_id] = resolved_types
             return resolved_types
         else:
-            return {UNKNOW}
+            return BaseType(UNKNOW)
 
     elif node['type'] == 'access':
-        result_types = _get_access_type(node=node.get('set'), scope=scope)
+        set_type = inferences_type(node=node.get('set', {}), scope=scope)
+        index_type = inferences_type(node=node.get('index', {}), scope=scope)
 
-    elif node['type'] == 'call':
-        result_types = _get_call_type(node=node.get('callee'), scope=scope)
+        result_types : set[HezaType] = set()
 
-    elif node['type'] == 'attribute_access':
-        result_types = _get_attribute_access_type(node=node, scope=scope)
+        for t in set_type:
 
-    elif node['type'] in ('summation', 'production'):
+            if t == BaseType(ERROR):
+                result_types.add(BaseType(ERROR))
 
-        if not node.get('expresion'):
-            return {ERROR}
+            elif t == BaseType(UNKNOW):
+                result_types.add(BaseType(UNKNOW))
 
-        result_types = inferences_type(node=node['expresion'], scope=scope)
+            elif isinstance(t, TupleType):
+
+                if isinstance(index_type, LiteralType) and index_type.base_type.type_name == NUMBER:
+                    for lit in [lit for lit in index_type.literals]:
+                        if lit < 0 or lit >= len(t.inner_type):
+                            result_types.add(BaseType(ERROR))
+                        else:
+                            result_types.add(t.inner_type[int(lit)])
+                else:
+                    result_types = result_types | set(t.inner_type)
+
+            else:
+                return BaseType(ERROR)
+
+        return UnionType(result_types)
+
+    elif node['type'] == 'call': return _get_call_type(node=node.get('callee', {}), scope=scope)
+
+    elif node['type'] == 'attribute_access': return _get_attribute_access_type(node=node, scope=scope)
+
+    elif node['type'] in ('summation', 'production'): return inferences_type(node=node.get('expresion', {}), scope=scope)
 
     elif node['type'] == 'ternaryOperation':
 
-        trueValue = node.get('trueValue')
-        falseValue = node.get('falseValue')
+        trueValue = node.get('trueValue', {})
+        falseValue = node.get('falseValue', {})
 
         trueValueTypes = inferences_type(node=trueValue, scope=scope)
         falseValueTypes = inferences_type(node=falseValue, scope=scope)
 
-        result_types = trueValueTypes.union(falseValueTypes)
+        return UnionType({trueValueTypes, falseValueTypes})
 
-    elif node['type'] == 'reference':
-
-        inter_expr = node.get('expresion')
-
-        inter_type = inferences_type(node=inter_expr, scope=scope)
-
-        result_types = { f"ref[{' | '.join(inter_type)}]" }
 
     elif node['type'] == 'convertion':
 
-        toType = node.get('toType')
+        toType = node.get('toType', {})
 
         if toType.get('type') == 'id':
             target_name = toType.get('value')
@@ -410,19 +519,22 @@ def inferences_type(node: dict, scope: Scope) -> set[str]:
             }
             
             if target_name in mapping:
-                return {mapping[target_name]}
+                return BaseType(mapping[target_name])
 
         return inferences_type(node=toType, scope=scope)
     
-    elif node['type'] == 'object_declaration':
-        # Al acceder a la declaración de un objeto (ej: m.Point), su tipo es la clase misma
-        return { f"object[{node.get('name', 'anonimo')}]" }
+    elif node['type'] == 'reference': return RefType(inferences_type(node=node.get('expresion', {}), scope=scope))
+    
+    elif node['type'] == 'object_declaration': return ObjectType(node.get('name', 'anonimo'))
 
-    elif node['type'] in ('fun', 'function'):
-        # Al acceder a una función del módulo (ej: m.calcular)
-        return { FUNCTION }
+    elif node['type'] in ('fun', 'function'): return BaseType(FUNCTION)
 
-    else:
-        result_types = _get_single_type(node=node)
+    elif node['type'] == 'set': return _get_inner_set_type(node=node.get('value', []), scope=scope)
+    elif node['type'] == 'tuple': return _get_inner_tuple_type(node=node.get('values', []), scope=scope)
 
-    return result_types
+    elif node['type'] == 'filter': return inferences_type(node=node.get('set', {}), scope=scope)
+    elif node['type'] == 'transformation': return SetType(inferences_type(node=node.get("expresion", {}), scope=scope))
+
+    else: return _get_single_type(node=node)
+
+    return BaseType(UNKNOW)

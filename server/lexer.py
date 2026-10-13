@@ -12,7 +12,7 @@ class LexerError(Exception):
         columna (int): Columna donde ocurrió el error.
     """
 
-    def __init__(self, mensaje, fila=None, columna=None):
+    def __init__(self, mensaje : str, fila : int, columna : int):
         self.mensaje = mensaje
         self.fila = fila
         self.columna = columna
@@ -46,11 +46,11 @@ class Lexer:
     def __init__(self, code: str):
         self.code = code
         self.pos = 0
-        self.tokens_result = []
+        self.tokens_result : list[tuple[str, str | int | float, int, int]] = []
         self.fila = 1
         self.columna = 1
 
-    def tokenize(self) -> list:
+    def tokenize(self) -> list[tuple[str, str | int | float, int, int]]:
 
         """
         Analiza el código fuente y genera una lista de tokens.
@@ -104,6 +104,6 @@ class Lexer:
             
         return self.tokens_result
     
-def get_all_id_tokens(tokens: list) -> list:
+def get_all_id_tokens(tokens) -> list:
 
     return [token for token in tokens if token[0] == 'ID']

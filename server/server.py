@@ -1,6 +1,6 @@
 from typing import Dict
 import traceback
-from pygls.server  import LanguageServer
+from pygls.server import LanguageServer
 from lsprotocol.types import (
     TEXT_DOCUMENT_DID_OPEN,
     TEXT_DOCUMENT_DID_CHANGE,
@@ -19,13 +19,10 @@ from lsprotocol.types import (
     DiagnosticTag,
     Range,
     Position,
-    ShowMessageParams,
     MessageType,
     DocumentSymbolParams,
-    LogMessageParams,
     CompletionParams,
     CompletionItem,
-    CompletionItemLabelDetails,
     CompletionList,
     CompletionItemKind,
     CompletionOptions,
@@ -43,8 +40,6 @@ from lsprotocol.types import (
     SignatureHelpParams
 )
 
-
-
 server = LanguageServer("heza-server", "v0.1")
 
 from parser import Parser, ParserError
@@ -52,6 +47,7 @@ from lexer import Lexer, LexerError, get_all_id_tokens
 from symbols import get_all_symbols, get_all_symbols_from_external_module
 from scope import generate_scope_from_ast
 from types_inference import inferences_type, TYPE_CACHE
+from types_models import ObjectType
 
 HEZA_GLOBAL_CACHE : Dict[str, Dict] = {}
 
@@ -60,7 +56,7 @@ def _get_ast(source_code: str, uri):
     ast, usages, mini_scopes = Parser(tokens=tokens).parse_program()
 
     TYPE_CACHE.clear()
-    scope = generate_scope_from_ast(ast=ast['program'], mini_scopes=mini_scopes)
+    scope = generate_scope_from_ast(ast=ast['program'], mini_scopes=mini_scopes, document_uri=uri)
 
     HEZA_GLOBAL_CACHE[uri] = {
         "scope": scope,
@@ -166,10 +162,10 @@ def validar_codigo(ls: LanguageServer, params):
 
                 except Exception as token_error:
 
-                    ls.window_log_message(LogMessageParams(
-                        type=MessageType.Log,
+                    ls.show_message_log(
+                        msg_type=MessageType.Log,
                         message=f"Error procesando el token '{nombre}' en linea {fila}: {str(traceback.format_exc())}"
-                    ))
+                    )
 
 
         # 2. Revisión de variables no usadas (Fijamos la llave a 2 elementos)
@@ -204,7 +200,7 @@ def validar_codigo(ls: LanguageServer, params):
         ))
     except Exception as e:
         # Loguear el error real en la salida del servidor para saber qué está pasando
-        ls.window_log_message(LogMessageParams(type=MessageType.Error, message=f"Error en validación: {traceback.format_exc()}"))
+        ls.show_message_log(msg_type=MessageType.Error, message=f"Error en validación: {traceback.format_exc()}")
 
     # Siempre publicamos, aunque la lista esté vacía (esto limpia los errores anteriores)
     ls.publish_diagnostics(text_doc.uri, diagnostics)
@@ -219,6 +215,7 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
     document = ls.workspace.get_text_document(uri)
 
     file_info = HEZA_GLOBAL_CACHE.get(uri)
+    global_scope = None
     
     if file_info:
         global_scope = file_info['scope']
@@ -307,7 +304,7 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
                         kind=CompletionItemKind.Field,
                         detail=f"Módulo: {modulo_relativo}",
                         label_details=CompletionItemLabelDetails(
-                            description=" | ".join(sym_type)
+                            description=sym_type.__str__()
                         )
                     ))
             except Exception:
@@ -341,7 +338,7 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
                                     kind=CompletionItemKind.Field,
                                     detail=f"Auto-importar desde {modulo_relativo}",
                                     label_details=CompletionItemLabelDetails(
-                                        description=" | ".join(sym_type)
+                                        description=sym_type.__str__()
                                     ),
                                     # EL TRUCO: Modificamos el texto desde el cursor hasta el fin de la línea actual
                                     text_edit=TextEdit(
@@ -374,9 +371,8 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
             for attr_name in partes[1:]:
                 next_types = set()
                 for t in current_types:
-                    m = re.search(r'^object\[([a-zA-Z_]\w*)\]$', t)
-                    if m:
-                        class_name = m.group(1)
+                    if isinstance(t, ObjectType):
+                        class_name = t.object_name
                         
                         # CAMBIO 1: Búsqueda profunda de la definición del objeto intermedio
                         obj_def = scope_actual.buscar_objeto_definicion(class_name)
@@ -393,9 +389,8 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
 
             if not error_en_cadena:
                 for t in current_types:
-                    m = re.search(r'^object\[([a-zA-Z_]\w*)\]$', t)
-                    if m:
-                        class_name = m.group(1)
+                    if isinstance(t, ObjectType):
+                        class_name = t.object_name
                         
                         # CAMBIO 2: Búsqueda profunda para obtener el objeto final y listar sus miembros
                         obj_def = scope_actual.buscar_objeto_definicion(class_name)
@@ -403,9 +398,9 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
                             atributos = obj_def.get('attributes', {})
 
                             for final_attr_name, attr_info in atributos.items():
-                                nodo_atributo = attr_info.get('value') if isinstance(attr_info, dict) else attr_info
+                                nodo_atributo = attr_info.get('value', {}) if isinstance(attr_info, dict) else attr_info
                                 tipos_inf = inferences_type(nodo_atributo, scope_actual)
-                                tipo_renderizado = " | ".join(tipos_inf)
+                                tipo_renderizado = tipos_inf.__str__()
 
                                 items.append(CompletionItem(
                                     label=final_attr_name,
@@ -425,13 +420,13 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
             items.append(CompletionItem(
                 label=var_name,
                 kind=CompletionItemKind.Variable,
-                detail=f"Variable: { ' | '.join(inferences_type(simbolos['variables'][var_name].get('value'), scope_actual)) }"
+                detail=f"Variable: {inferences_type(simbolos['variables'][var_name].get('value'), scope_actual).__str__()}"
             ))
             
         for func_name, func_node in simbolos["funciones"].items():
-            params = func_node.get('params', func_node.get('args', []))
-            params_str = ", ".join(params)
-            snippet_args = ", ".join([f"${{{i+1}:{p}}}" for i, p in enumerate(params)])
+            params_ = func_node.get('params', func_node.get('args', []))
+            params_str = ", ".join(params_)
+            snippet_args = ", ".join([f"${{{i+1}:{p}}}" for i, p in enumerate(params_)])
             
             items.append(CompletionItem(
                 label=func_name,
@@ -484,7 +479,7 @@ def proveer_ayuda_firma(ls: LanguageServer, params: SignatureHelpParams):
 
     parametro_activo = argumentos_escritos.count(",")
 
-    global_scope = HEZA_GLOBAL_CACHE.get(uri).get("scope")
+    global_scope = HEZA_GLOBAL_CACHE.get(uri, {}).get("scope")
 
     if not global_scope:
         return None
@@ -560,45 +555,41 @@ def proveer_definicion(ls: LanguageServer, params: DefinitionParams):
     
     row = params.position.line + 1
     col = params.position.character + 1
-    
-    global_scope = HEZA_GLOBAL_CACHE.get(uri)['scope']
-    if not global_scope: 
+
+    file_info = HEZA_GLOBAL_CACHE.get(uri)
+    if not file_info:
         return None
         
-    scope_actual = global_scope.buscar_scope(row=row, col=col)
+    scope_actual = file_info['scope'].buscar_scope(row=row, col=col)
     simbolos = scope_actual.obtener_simbolos_visibles()
 
     nodo_destino = None
+    target_uri = uri
 
     if palabra_bajo_cursor in simbolos["funciones"]:
         nodo_destino = simbolos["funciones"][palabra_bajo_cursor]
-        
-    # 2. ¿Es un objeto/clase?
     elif palabra_bajo_cursor in simbolos["objetos"]:
         nodo_destino = simbolos["objetos"][palabra_bajo_cursor]
-        
-    # 4. ¿Es una variable local/global normal?
     elif palabra_bajo_cursor in simbolos["variables"]:
-        nodo_destino = simbolos["variables"][palabra_bajo_cursor]
+        var_info = simbolos['variables'][palabra_bajo_cursor]
+        nodo_destino = var_info.get('value') if isinstance(var_info, dict) else var_info
 
-    # Si encontramos el nodo en nuestro mapa de símbolos, calculamos la locación
-    if nodo_destino and "fila" in nodo_destino:
-        # OJO: Tu AST usa base-1, pero VS Code/LSP necesita base-0 para las líneas
-        linea_def = nodo_destino["fila"] - 1
-        
-        # Si guardas la columna úsala, si no, por ahora podemos usar 0
-        col_def = nodo_destino.get("columna", 1) - 1 
-        if col_def < 0: 
-            col_def = 0
+    if nodo_destino:
 
-        # Creamos el rango donde se va a posicionar el cursor al saltar
-        rango_destino = Range(
-            start=Position(line=linea_def, character=col_def),
-            end=Position(line=linea_def, character=col_def + len(palabra_bajo_cursor))
-        )
-        
-        # Devolvemos la localización exacta
-        return Location(uri=uri, range=rango_destino)
+        if isinstance(nodo_destino, dict) and 'uri' in nodo_destino:
+            target_uri = nodo_destino['uri']
+
+        if "fila" in nodo_destino:
+            linea_def = nodo_destino["fila"] - 1
+            
+            col_def = max(0, nodo_destino.get("columna", 1) - 1)
+
+            rango_destino = Range(
+                start=Position(line=linea_def, character=col_def),
+                end=Position(line=linea_def, character=col_def + len(palabra_bajo_cursor))
+            )
+            
+            return Location(uri=target_uri, range=rango_destino)
 
     return None
 
@@ -610,7 +601,7 @@ def extraer_docstring(source_code: str, linea_declaracion: int, simbolo='~') -> 
     # Para leer la línea ANTERIOR a la declaración en un array base-0:
     idx = linea_declaracion - 2 
     
-    while idx >= 0:
+    while idx >= 0 and idx < len(lineas):
         linea = lineas[idx].strip()
         
         # Si la línea es un comentario, la guardamos
@@ -628,7 +619,6 @@ def extraer_docstring(source_code: str, linea_declaracion: int, simbolo='~') -> 
 def proveer_hover(ls: LanguageServer, params: HoverParams):
     uri = params.text_document.uri
     document = ls.workspace.get_text_document(uri)
-    source_code = document.source
 
     palabra_bajo_cursor = document.word_at_position(params.position)
 
@@ -639,45 +629,63 @@ def proveer_hover(ls: LanguageServer, params: HoverParams):
     col = params.position.character + 1
     
     file_info = HEZA_GLOBAL_CACHE.get(uri)
-    
-    if file_info:
-        global_scope = file_info['scope']
-    if not global_scope: return None
+    if not file_info: return None
 
-    scope_actual = global_scope.buscar_scope(row=row, col=col)
+    scope_actual = file_info['scope'].buscar_scope(row=row, col=col)
     simbolos = scope_actual.obtener_simbolos_visibles()
 
     markdown_result = ""
+    target_source_code = document.source
+
+    def obtener_codigo_fuente_nodo(nodo):
+        nonlocal target_source_code
+        if isinstance(nodo, dict) and 'uri' in nodo and nodo['uri'] != uri:
+            try:
+                ext_doc = ls.workspace.get_text_document(nodo['uri'])
+                if ext_doc and ext_doc.source:
+                    target_source_code = ext_doc.source
+            except Exception:
+                pass
 
     if palabra_bajo_cursor in simbolos["funciones"]:
         nodo_func = simbolos["funciones"][palabra_bajo_cursor]
+        obtener_codigo_fuente_nodo(nodo_func)
         params_str = ", ".join(nodo_func.get('params', nodo_func.get('args', [])))
         
         markdown_result = f"```heza\nfun {palabra_bajo_cursor}({params_str})\n```\n"
         
         if 'docstring' in nodo_func:
-            doc = nodo_func['docstring']
-            markdown_result += f"---\n{doc}"
+            markdown_result += f"---\n{nodo_func['docstring']}"
 
         elif 'fila' in nodo_func: 
-            doc = extraer_docstring(source_code, nodo_func['fila'])
+            doc = extraer_docstring(target_source_code, nodo_func['fila'])
             if doc:
                 markdown_result += f"---\n{doc}"
 
     elif palabra_bajo_cursor in simbolos["objetos"]:
         nodo_obj = simbolos["objetos"][palabra_bajo_cursor]
+        obtener_codigo_fuente_nodo(nodo_obj)
+
         markdown_result = f"```heza\nobject {palabra_bajo_cursor}\n```\n"
         
         if 'docstring' in nodo_obj:
             doc = nodo_obj['docstring']
             markdown_result += f"---\n{doc}"
         elif 'fila' in nodo_obj:
-            doc = extraer_docstring(source_code, nodo_obj['fila'])
+            doc = extraer_docstring(target_source_code, nodo_obj['fila'])
             if doc:
                 markdown_result += f"---\n{doc}"
 
     elif palabra_bajo_cursor in simbolos["variables"]:
-        markdown_result = f"#### Variable local: `{palabra_bajo_cursor}` \n\n```heza\n{" | ".join(inferences_type(simbolos['variables'][palabra_bajo_cursor].get('value'), scope=scope_actual))}\n```\n"
+        var_info = simbolos['variables'][palabra_bajo_cursor]
+        obtener_codigo_fuente_nodo(var_info)
+
+        if var_info.get('type') == 'param':
+            tipo_str = "parametro"
+        else:
+            tipo_str = inferences_type(simbolos['variables'][palabra_bajo_cursor].get('value'), scope=scope_actual).__str__()
+
+        markdown_result = f"""#### Variable local: `{palabra_bajo_cursor}`\n\n```heza\n{tipo_str}\n```"""
 
     if markdown_result:
         return Hover(
@@ -721,7 +729,6 @@ def proveer_resaltado_semantico(ls: LanguageServer, params: SemanticTokensParams
     if file_info:
         
         global_scope = file_info['scope']
-
 
         for _, nombre, fila, col in identificadores:
 
@@ -787,11 +794,9 @@ def al_pedir_simbolos(ls: LanguageServer, params: DocumentSymbolParams):
     except Exception as e:
         import traceback
 
-        ls.window_log_message(
-            LogMessageParams(
-                type=MessageType.Log,
-                message=f"Error en Outline: {str(e)}\n{traceback.format_exc()}"
-            )
+        ls.show_message_log(
+            msg_type=MessageType.Log,
+            message=f"Error en Outline: {str(e)}\n{traceback.format_exc()}"
         )
 
         return []

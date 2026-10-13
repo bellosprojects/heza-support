@@ -1,4 +1,4 @@
-FUNCIONES_NATIVAS = {
+FUNCIONES_NATIVAS : dict[str, dict[str, str | list[str] | list[dict[str, str | list[dict[str, str | int]]]]]] = {
     'rand': {
         "type": "builtin_function",
         "params": ["min", "max"],
@@ -143,9 +143,11 @@ TIPOS_NATIVOS = {
     'Expresion': {"type": "builtin_type", "docstring": "Expresion simbolica mutable"}
 }
 
+from types_models import ObjectType
+
 class Scope:
 
-    def __init__(self, parent=None, start_row=0, start_col=0, end_row=0, end_col=0):
+    def __init__(self, parent : Scope | None = None, start_row : int | float  = 0, start_col : int | float = 0, end_row : int |float = 0, end_col : int | float = 0):
         self.parent = parent
         self.start_row = start_row
         self.start_col = start_col
@@ -156,7 +158,7 @@ class Scope:
         self.objetos = {}
         self.variables = {}
 
-        self.children = []
+        self.children : list[Scope] = []
 
     def contiene_posicion(self, row: int, col: int) -> bool:
 
@@ -171,7 +173,10 @@ class Scope:
         
         return True
     
-    def add_variable(self, nombre: str, variable):
+    def add_variable(self, nombre: str, variable) -> None:
+
+        if nombre in self.obtener_simbolos_visibles()['variables'].keys():
+            return
 
         self.variables[nombre] = variable
 
@@ -253,9 +258,7 @@ class Scope:
         return simbolos
     
     def obtener_instancias(self):
-        # Importación local para evitar dependencia circular con types_inference
         from types_inference import inferences_type
-        import re
 
         instancias = {}
 
@@ -267,15 +270,12 @@ class Scope:
             if not val_node:
                 continue
 
-            # Dejamos que el motor de inferencia nos diga el tipo real del nodo
             tipos_inferidos = inferences_type(node=val_node, scope=self)
 
             for t in tipos_inferidos:
-                # Buscamos si el string de tipo empareja con "object[NombreObjeto]"
-                match = re.search(r'^object\[([a-zA-Z_]\w*)\]$', t)
-                if match:
-                    instancias[var_name] = match.group(1)
-                    break # Encontrado el tipo de objeto base
+                if isinstance(t, ObjectType):
+                    instancias[var_name] = t.object_name
+                    break
 
         return instancias
     
@@ -313,25 +313,37 @@ from parser import Parser
 
 def get_symbols_from_use(module_name: str) -> dict:
     try:
-        module_name += ".hz"
-        file_ = open(module_name, "r", encoding="UTF-8")
+        clean_name = module_name
+        if clean_name.startswith("./"):
+            clean_name = clean_name[2:]
+        file_path = clean_name + ".hz"
+
+        file_ = open(file_path, "r", encoding="UTF-8")
         code = file_.read()
 
         tokens = Lexer(code=code).tokenize()
         ast, _, _ = Parser(tokens=tokens).parse_program()
+
+        import os
+        from pathlib import Path
+        module_uri = Path(os.path.abspath(file_path)).as_uri()
 
         symbols : dict = {}
 
         for inst in ast.get('program', []):
             tipo = inst.get('type')
 
+            inst['uri'] = module_uri
+
             if tipo == 'object_declaration':
                 symbols[inst.get('name', 'anonimo')] = {
-                    'value': inst
+                    'value': inst,
+                    'uri': module_uri
                 }
             elif tipo in ('fun', 'function'):
                 symbols[inst.get('name', 'anonima')] = {
-                    'value': inst
+                    'value': inst,
+                    'uri': module_uri
                 }
             elif tipo == 'asignacion':
                 # También extraemos las variables globales que declare el módulo
@@ -341,15 +353,16 @@ def get_symbols_from_use(module_name: str) -> dict:
                     var_name = var.get("value")
                     if var_name:
                         symbols[var_name] = {
-                            'value': value
+                            'value': value,
+                            'uri': module_uri
                         }
         return symbols
-    except Exception as e:
+    except Exception as _:
         return {}
 
 import math
 
-def generate_scope_from_ast(ast: list, mini_scopes: list = None) -> Scope:
+def generate_scope_from_ast(ast: list, mini_scopes: list = [], document_uri: str = "") -> Scope:
 
     global_scope = Scope(None, 1, 1, math.inf, math.inf)
 
@@ -362,6 +375,9 @@ def generate_scope_from_ast(ast: list, mini_scopes: list = None) -> Scope:
     def _procesar_nodo(node: dict, scope_actual: Scope):
         if not isinstance(node, dict) or 'type' not in node:
             return
+
+        if document_uri and 'uri' not in node:
+            node['uri'] = document_uri
         
         tipo = node['type']
 
@@ -381,10 +397,7 @@ def generate_scope_from_ast(ast: list, mini_scopes: list = None) -> Scope:
 
             for param in parametros:
 
-                nuevo_scope.add_variable(param, {
-                    'type': 'param',
-                    'name': param
-                })
+                nuevo_scope.add_variable(param, {"value": {}, "type": "param"})
 
             for hijo in node.get('body', []):
                 _procesar_nodo(hijo, nuevo_scope)
@@ -408,10 +421,10 @@ def generate_scope_from_ast(ast: list, mini_scopes: list = None) -> Scope:
 
             vars_ = [lvalue for lvalue in node.get('lvalues', []) if lvalue.get("type", None) == "id"]
 
-            value = None
+            value = {}
 
             if len(vars_) == 1:
-                value = node.get("value", None)
+                value = node.get("value", {})
 
             for var in vars_:
                 if var and "value" in var:
@@ -443,7 +456,7 @@ def generate_scope_from_ast(ast: list, mini_scopes: list = None) -> Scope:
                         }
                     })
                 
-        elif tipo == 'selectiveUse':  # <--- ¡TYPO CORREGIDO AQUÍ!
+        elif tipo == 'selectiveUse':
             module_name = node.get('module')
             symbols = node.get('symbols')
 
@@ -455,7 +468,6 @@ def generate_scope_from_ast(ast: list, mini_scopes: list = None) -> Scope:
                         inner_node = attr_node.get('value', {})
                         inner_type = inner_node.get('type')
 
-                        # Guardamos cada símbolo en su contenedor correspondiente
                         if inner_type in ('fun', 'function'):
                             scope_actual.add_funcion(attr, inner_node)
                         elif inner_type == 'object_declaration':
@@ -550,24 +562,26 @@ def generate_scope_from_ast(ast: list, mini_scopes: list = None) -> Scope:
 
             parent_scope = global_scope.buscar_scope(row=ms['fila'], col=ms['columna'])
 
-            nuevo_mini_scope = Scope(
-                parent=parent_scope,
-                start_row=ms['fila'],
-                start_col=ms['columna'],
-                end_row=ms['fila_end'],
-                end_col=ms['columna_end']
-            )
+            if parent_scope:
 
-            iterator_vars = ms.get('vars', [])
-
-            for var in iterator_vars:
-                nuevo_mini_scope.add_variable(
-                    nombre=var,
-                    variable={
-                        
-                    }
+                nuevo_mini_scope = Scope(
+                    parent=parent_scope,
+                    start_row=ms['fila'],
+                    start_col=ms['columna'],
+                    end_row=ms['fila_end'],
+                    end_col=ms['columna_end']
                 )
 
-            parent_scope.children.append(nuevo_mini_scope)
+                iterator_vars = ms.get('vars', [])
+
+                for var in iterator_vars:
+                    nuevo_mini_scope.add_variable(
+                        nombre=var,
+                        variable={
+                            
+                        }
+                    )
+
+                parent_scope.children.append(nuevo_mini_scope)
 
     return global_scope

@@ -107,7 +107,8 @@ ExpresionValues = [
     'INDETERMINATE',
     'LINE',
     'ARROBA',
-    'IF'
+    'IF',
+    'NABLA'
 ]
 
 #palabras clave

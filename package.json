@@ -2,7 +2,7 @@
   "name": "heza-support",
   "displayName": "Heza Support",
   "description": "Soporte de lenguaje Heza para VS Code con resaltado, LSP, diagnosticos, autocompletado y ejecucion de scripts",
-  "version": "0.0.5",
+  "version": "0.0.10",
   "type": "module",
   "engines": {
     "vscode": "^1.110.0"
@@ -36,7 +36,7 @@
   "main": "./dist/extension.cjs",
   "scripts": {
     "bundle": "esbuild ./src/extension.js --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.cjs",
-    "build:server": "cd server && python -m PyInstaller --noconfirm --clean HezaLSP.spec",
+    "build:server": "cd server",
     "build": "npm run bundle && npm run build:server",
     "vscode:prepublish": "npm run build"
   },

@@ -129,10 +129,10 @@
     "body": "∇",
     "description": "Operador Nabla: ∇"
   },
-  "Delta (∆)": {
+  "Delta (Δ)": {
     "prefix": "delta",
-    "body": "∆",
-    "description": "Delta: ∆"
+    "body": "Δ",
+    "description": "Delta: Δ"
   },
   "Parcial (∂)": {
     "prefix": "partial",
