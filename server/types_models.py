@@ -115,6 +115,27 @@ class SetType(HezaType):
         yield self
 
 
+class ListType(HezaType):
+
+    def __init__(self, inner_type: HezaType):
+        self.inner_type: HezaType = inner_type
+
+    def __str__(self) -> str:
+        return f"list<{self.inner_type}>"
+
+    def __repr__(self) -> str:
+        return "list"
+
+    def __hash__(self) -> int:
+        return hash(("ListType", self.inner_type))
+
+    def __eq__(self, other) -> bool:
+        return isinstance(other, ListType) and self.inner_type == other.inner_type
+
+    def __iter__(self):
+        yield self
+
+
 class ObjectType(HezaType):
 
     def __init__(self, object_name: str):
@@ -210,7 +231,7 @@ class UnionType(HezaType):
 
     @staticmethod
     def _sort_key(t: HezaType):
-        order = (BaseType, LiteralType, SetType, TupleType, ObjectType, RefType)
+        order = (BaseType, LiteralType, SetType, ListType, TupleType, ObjectType, RefType)
         try:
             idx = order.index(type(t))
         except ValueError:

@@ -21,8 +21,8 @@ Heza Support convierte VS Code en un entorno de trabajo para archivos `.hz`: com
 | Edición | Detección automática de `.hz`, pares de brackets, comentarios con `~`, autocierre y selección envolvente |
 | Sintaxis | Resaltado de palabras clave, funciones, objetos, números, strings, comentarios y operadores matemáticos |
 | LSP | Diagnósticos en tiempo real, autocompletado contextual, hover, ayuda de firma, ir a definición, símbolos del documento y resaltado semántico |
-| Análisis | Identificadores no declarados, uso antes de la declaración y variables no utilizadas |
-| Matemáticas | `∑`, `∏`, `∫`, `∂`, `√`, `∀`, `∃`, `∈`, `∪`, `∩`, `→`, `¬`, `∧`, `∨` y más |
+| Análisis | Identificadores no declarados, uso antes de la declaración, variables no utilizadas e inferencia de listas, rangos, tuplas, matrices y expresiones simbólicas |
+| Matemáticas | Funciones numéricas, trigonométricas, hiperbólicas, de texto y aleatorias; `simplify`, `||v||`, `det(A)`, `∇`, `∙`, `⨉`, `⊂`, `∑`, `∏`, `∫`, `∂`, `√` y más |
 | Productividad | Snippets para funciones, condicionales, bucles, objetos, módulos y expresiones matemáticas |
 | Ejecución | Comando **Ejecutar script Heza**, botón en el título del editor, menú contextual y `Ctrl+F5` |
 
@@ -57,11 +57,31 @@ fun main() {
 ### Conjuntos, filtros y bucles
 
 ```heza
-pares = {n | n ∈ [0..10], n % 2 == 0}
+pares = {n | n ∈ 0..10 : n % 2 == 0}
 
 ∀ i ∈ pares do {
     Sys.out << i
 }
+```
+
+### Listas y funciones integradas
+
+```heza
+valores = [3, 1, 2]
+mayor = max(valores)
+angulo = sin(1)
+partes = split("hola,mundo", ",")
+```
+
+### Cálculo simbólico y álgebra de tuplas
+
+```heza
+gradiente = ∇(x^2 + y^2, (x, y))
+valor = eval(gradiente[0], x = 2, y = 3)
+productoPunto = (1, 2, 3) ∙ (4, 5, 6)
+productoVectorial = (1, 2, 3) ⨉ (4, 5, 6)
+productoMatrices = ((1, 2), (3, 4)) ⨉ ((5, 6), (7, 8))
+esSubconjunto = {1, 2} ⊂ {1, 2, 3}
 ```
 
 ### Funciones, objetos y módulos

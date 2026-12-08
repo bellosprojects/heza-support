@@ -19,6 +19,7 @@ from lsprotocol.types import (
     DiagnosticTag,
     Range,
     Position,
+    TextEdit,
     MessageType,
     DocumentSymbolParams,
     CompletionParams,
@@ -48,6 +49,79 @@ from symbols import get_all_symbols, get_all_symbols_from_external_module
 from scope import generate_scope_from_ast
 from types_inference import inferences_type, TYPE_CACHE
 from types_models import ObjectType
+import re
+
+ID_START = r"a-zA-Z_𝛼𝛽𝛾𝜖𝜂𝜁𝜃𝜅𝜆𝛿𝜇𝜉𝜎𝜏𝜒𝜓𝜙𝜔𝛬𝛩𝛶𝛷𝛹𝛺𝛥𝛴𝛱𝛤"
+ID_CONTINUE = (
+    ID_START + r"0-9"
+    r"\u2080-\u2089\u2090-\u209C\u1D62-\u1D6A"
+    r"\u2070\u00B9\u00B2\u00B3\u2074-\u2079\u2071\u207F"
+    r"\u02B0-\u02B8\u02E0-\u02E4\u1D2C-\u1D61"
+)
+ID_REGEX = re.compile(rf"[{ID_START}][{ID_CONTINUE}]*")
+
+GRIEGAS_CURSIVAS = {
+    "alpha": "𝛼", "beta": "𝛽", "gamma": "𝛾", "epsilon": "𝜖", "eta": "𝜂",
+    "zeta": "𝜁", "theta": "𝜃", "kappa": "𝜅", "lambda": "𝜆", "delta": "𝛿",
+    "mu": "𝜇", "xi": "𝜉", "sigma": "𝜎", "tau": "𝜏", "chi": "𝜒",
+    "psi": "𝜓", "phi": "𝜙", "omega": "𝜔", "pi": "𝜋",
+    "Lambda": "𝛬", "Theta": "𝛩", "Upsilon": "𝛶", "Phi": "𝛷", "Psi": "𝛹",
+    "Omega": "𝛺", "Delta": "𝛥", "Sigma": "𝛴", "Pi": "𝛱", "Gamma": "𝛤",
+}
+
+SIMBOLO_A_ASCII = {
+    # Griegas cursivas -> nombre ASCII
+    **{v: k for k, v in GRIEGAS_CURSIVAS.items()},
+    # Subíndices -> ASCII
+    '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4',
+    '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9',
+    'ₐ': 'a', 'ₑ': 'e', 'ₒ': 'o', 'ₓ': 'x', 'ₕ': 'h',
+    'ₖ': 'k', 'ₗ': 'l', 'ₘ': 'm', 'ₙ': 'n', 'ₚ': 'p',
+    'ₛ': 's', 'ₜ': 't', 'ᵢ': 'i', 'ᵣ': 'r', 'ᵤ': 'u', 'ᵥ': 'v',
+    # Superíndices -> ASCII
+    '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4',
+    '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9',
+    'ᵃ': 'a', 'ᵇ': 'b', 'ᶜ': 'c', 'ᵈ': 'd', 'ᵉ': 'e', 'ᶠ': 'f',
+    'ᵍ': 'g', 'ʰ': 'h', 'ⁱ': 'i', 'ʲ': 'j', 'ᵏ': 'k', 'ˡ': 'l',
+    'ᵐ': 'm', 'ⁿ': 'n', 'ᵒ': 'o', 'ᵖ': 'p', 'ʳ': 'r', 'ˢ': 's',
+    'ᵗ': 't', 'ᵘ': 'u', 'ᵛ': 'v', 'ʷ': 'w', 'ˣ': 'x', 'ʸ': 'y', 'ᶻ': 'z',
+    'ᴬ': 'A', 'ᴮ': 'B', 'ᴰ': 'D', 'ᴱ': 'E', 'ᴳ': 'G', 'ᴴ': 'H',
+    'ᴵ': 'I', 'ᴶ': 'J', 'ᴷ': 'K', 'ᴸ': 'L', 'ᴹ': 'M', 'ᴺ': 'N',
+    'ᴼ': 'O', 'ᴾ': 'P', 'ᴿ': 'R', 'ᵀ': 'T', 'ᵁ': 'U', 'ⱽ': 'V', 'ᵂ': 'W',
+}
+
+def _ascii_alias(nombre: str) -> str:
+    """Convierte '𝛼₁' -> 'alpha1', 'Aᵀ' -> 'AT' para búsqueda en autocompletado."""
+    return "".join(SIMBOLO_A_ASCII.get(ch, ch) for ch in nombre)
+
+def _utf16_len(texto: str) -> int:
+    return len(texto.encode("utf-16-le")) // 2
+
+def _utf16_col_a_py(linea: str, utf16_col: int) -> int:
+    """Convierte una columna UTF-16 de VS Code a índice de carácter en Python."""
+    acc = 0
+    for idx, ch in enumerate(linea):
+        if acc >= utf16_col:
+            return idx
+        acc += _utf16_len(ch)
+    return len(linea)
+
+def _py_col_a_utf16(linea: str, py_col: int) -> int:
+    """Convierte un índice de carácter en Python (0-based) a columna UTF-16 de VS Code."""
+    return _utf16_len(linea[:max(0, py_col)])
+
+def extraer_identificador_en_posicion(linea: str, utf16_character: int) -> tuple[str, int, int] | None:
+    """Devuelve (nombre_id, col_inicio_utf16, col_fin_utf16) en base 0."""
+    py_char = _utf16_col_a_py(linea, utf16_character)
+    for match in ID_REGEX.finditer(linea):
+        if match.start() <= py_char <= match.end():
+            return (
+                match.group(0),
+                _py_col_a_utf16(linea, match.start()),
+                _py_col_a_utf16(linea, match.end()),
+            )
+    return None
+
 
 HEZA_GLOBAL_CACHE : Dict[str, Dict] = {}
 
@@ -71,115 +145,98 @@ def validar_codigo(ls: LanguageServer, params):
     text_doc = ls.workspace.get_text_document(uri)
     codigo_fuente = text_doc.source
     diagnostics = []
+
+    lineas_doc = codigo_fuente.splitlines()
+
+    def _rango_utf16(fila_1based: int, col_1based: int, longitud_py: int) -> Range:
+        linea_idx = max(0, fila_1based - 1)
+        linea_str = lineas_doc[linea_idx] if linea_idx < len(lineas_doc) else ""
+        py_start = max(0, col_1based - 1)
+        start_u16 = _py_col_a_utf16(linea_str, py_start)
+        end_u16 = _py_col_a_utf16(linea_str, py_start + longitud_py)
+        return Range(
+            start=Position(line=linea_idx, character=start_u16),
+            end=Position(line=linea_idx, character=end_u16),
+        )
     
     try:
-        # Intentamos parsear
         _ = _get_ast(source_code=codigo_fuente, uri=uri)
         file_info = HEZA_GLOBAL_CACHE.get(uri)
 
         if not file_info:
             return
 
-        if file_info:
-            scope = file_info['scope']
-            usages = file_info['usages']
-            declaraciones_usadas = set()
+        scope = file_info['scope']
+        usages = file_info['usages']
+        declaraciones_usadas = set()
 
-            for use in usages:
+        for use in usages:
+            try:
+                fila = use['fila']
+                columna = use['columna']
+                nombre = use['name']
 
-                try:
+                actual_scope = scope.buscar_scope(row=fila, col=columna)
+                
+                existe = False
+                usado_antes_de_declarar = False
 
-                    fila = use['fila']
-                    columna = use['columna']
-                    nombre = use['name']
+                while actual_scope is not None:
+                    simbolos = actual_scope.obtener_simbolos_locales()
 
-                    actual_scope = scope.buscar_scope(row=fila, col=columna)
-                    
-                    existe = False
-                    usado_antes_de_declarar = False
+                    if nombre in simbolos['variables']:
+                        existe = True
+                        node_declaration = simbolos['variables'][nombre]
 
-                    # Subimos por la cadena de scopes (burbujeo)
-                    while actual_scope is not None:
-                        simbolos = actual_scope.obtener_simbolos_locales()
+                        if node_declaration and "fila" in node_declaration:
+                            fila_decl = node_declaration["fila"]
+                            col_decl = node_declaration.get("columna", 1)
 
-                        # 1. Verificación si es una Variable
-                        if nombre in simbolos['variables']:
-                            existe = True
-                            node_declaration = simbolos['variables'][nombre] # <-- CORREGIDO: 'variables' en plural
-
-                            if node_declaration and "fila" in node_declaration:
-                                fila_decl = node_declaration["fila"]
-                                col_decl = node_declaration.get("columna", 1)
-
-                                # COMPARACIÓN CRONOLÓGICA DE RANGOS
-                                # Si la declaración ocurre en una línea posterior, o en la misma línea pero más adelante...
-                                if fila_decl > fila or (fila_decl == fila and col_decl >= columna):
-                                    usado_antes_de_declarar = True
-                                else:
-                                    # Si es una posición válida, la marcamos como usada para el linter de "no usadas"
-                                    declaraciones_usadas.add((fila_decl, col_decl))
+                            if fila_decl > fila or (fila_decl == fila and col_decl >= columna):
+                                usado_antes_de_declarar = True
                             else:
-                                # Si no tiene fila (como los parámetros de funciones), es válido en todo el scope
-                                pass
-                            break
+                                declaraciones_usadas.add((fila_decl, col_decl))
+                        break
 
-                        # 2. Verificación si es una Función u Objeto
-                        # Nota: Si tu lenguaje permite "Hoisting" (usar funciones antes de declararlas),
-                        # las dejamos pasar directamente. Si no, aplicarías la misma lógica de arriba.
-                        elif nombre in simbolos['funciones'] or nombre in simbolos['objetos']:
-                            existe = True
-                            break
+                    elif nombre in simbolos['funciones'] or nombre in simbolos['objetos']:
+                        existe = True
+                        break
 
-                        actual_scope = actual_scope.parent
+                    actual_scope = actual_scope.parent
 
-                    # --- GENERACIÓN DE DIAGNÓSTICOS SEGÚN EL CASO ---
-                    linea_vscode = fila - 1
-                    col_vscode = max(0, columna - 1)
-                    rango = Range(
-                        start=Position(line=linea_vscode, character=col_vscode),
-                        end=Position(line=linea_vscode, character=col_vscode + len(nombre))
-                    )
+                # AQUÍ USAMOS _rango_utf16
+                rango = _rango_utf16(fila, columna, len(nombre))
 
-                    if not existe:
-                        # Caso A: El identificador literalmente no existe en ningún lado
-                        diagnostico = Diagnostic(
-                            range=rango,
-                            message=f"El identificador '{nombre}' no esta declarado en este scope.",
-                            severity=DiagnosticSeverity.Warning,
-                            source="Heza Analyzer"
-                        )
-                        diagnostics.append(diagnostico)
+                if not existe:
+                    diagnostics.append(Diagnostic(
+                        range=rango,
+                        message=f"El identificador '{nombre}' no esta declarado en este scope.",
+                        severity=DiagnosticSeverity.Warning,
+                        source="Heza Analyzer"
+                    ))
+                elif usado_antes_de_declarar:
+                    diagnostics.append(Diagnostic(
+                        range=rango,
+                        message=f"Error de tiempo de ejecucion: La variable '{nombre}' se usa antes de ser asignada.",
+                        severity=DiagnosticSeverity.Error,
+                        source="Heza Analyzer"
+                    ))
 
-                    elif usado_antes_de_declarar:
-                        # Caso B: Existe, pero intentaste acceder a él antes de tiempo
-                        diagnostico = Diagnostic(
-                            range=rango,
-                            message=f"Error de tiempo de ejecucion: La variable '{nombre}' se usa antes de ser asignada.",
-                            severity=DiagnosticSeverity.Error, # <-- Esto es un Error crítico, no una advertencia
-                            source="Heza Analyzer"
-                        )
-                        diagnostics.append(diagnostico)
+            except Exception:
+                ls.show_message_log(
+                    msg_type=MessageType.Log,
+                    message=f"Error procesando el token '{nombre}' en linea {fila}: {str(traceback.format_exc())}"
+                )
 
-                except Exception as token_error:
-
-                    ls.show_message_log(
-                        msg_type=MessageType.Log,
-                        message=f"Error procesando el token '{nombre}' en linea {fila}: {str(traceback.format_exc())}"
-                    )
-
-
-        # 2. Revisión de variables no usadas (Fijamos la llave a 2 elementos)
         def revisar_variables_no_usadas(scope_):
             simbolos_locales = scope_.obtener_simbolos_locales()
             for nombre_var, nodo_var in simbolos_locales['variables'].items():
                 if nodo_var and "fila" in nodo_var:
                     fila_decl, col_decl = nodo_var['fila'], nodo_var.get('columna', 1)
-                    # CORRECCIÓN: Ahora coincide la estructura de la tupla
                     if (fila_decl, col_decl) not in declaraciones_usadas:
-                        linea_vscode, col_vscode = fila_decl - 1, max(0, col_decl - 1)
+                        # AQUÍ TAMBIÉN USAMOS _rango_utf16
                         diagnostics.append(Diagnostic(
-                            range=Range(start=Position(line=linea_vscode, character=col_vscode),
-                                        end=Position(line=linea_vscode, character=col_vscode + len(nombre_var))),
+                            range=_rango_utf16(fila_decl, col_decl, len(nombre_var)),
                             message=f"La variable '{nombre_var}' está declarada pero nunca se lee.",
                             severity=DiagnosticSeverity.Warning,
                             tags=[DiagnosticTag.Unnecessary],
@@ -191,19 +248,77 @@ def validar_codigo(ls: LanguageServer, params):
         revisar_variables_no_usadas(scope)
 
     except (LexerError, ParserError) as e:
-        # Manejo específico de errores de sintaxis/léxicos
         diagnostics.append(Diagnostic(
-            range=Range(start=Position(line=max(0, e.fila - 1), character=max(0, e.columna - 1)),
-                        end=Position(line=max(0, e.fila - 1), character=max(0, e.columna))),
+            range=_rango_utf16(e.fila, e.columna, 1),
             message=e.mensaje,
             source="HezaParser"
         ))
-    except Exception as e:
-        # Loguear el error real en la salida del servidor para saber qué está pasando
+    except Exception:
         ls.show_message_log(msg_type=MessageType.Error, message=f"Error en validación: {traceback.format_exc()}")
 
-    # Siempre publicamos, aunque la lista esté vacía (esto limpia los errores anteriores)
     ls.publish_diagnostics(text_doc.uri, diagnostics)
+
+def _completion_word_range(linea: str, row: int, character: int) -> Range:
+    pos = extraer_identificador_en_posicion(linea, character)
+    if pos:
+        _, start, end = pos
+    else:
+        start = end = character
+
+    return Range(
+        start=Position(line=row, character=start),
+        end=Position(line=row, character=end),
+    )
+
+def _function_completion_item(
+    name: str, function_node: dict, line: str, row: int, character: int
+) -> CompletionItem:
+    params = function_node.get('params', function_node.get('args', []))
+    params_str = ", ".join(params)
+    snippet_args = ", ".join(
+        f"${{{index}:{param}}}" for index, param in enumerate(params, start=1)
+    )
+    word_range = _completion_word_range(line, row, character)
+    has_call_parenthesis = line[word_range.end.character:].lstrip().startswith('(')
+    insert_text = name if has_call_parenthesis else f"{name}({snippet_args})"
+
+    return CompletionItem(
+        label=name,
+        kind=CompletionItemKind.Function,
+        detail=f"fun {name}({params_str})",
+        text_edit=TextEdit(range=word_range, new_text=insert_text),
+        insert_text_format=InsertTextFormat.Snippet,
+    )
+
+
+def _object_completion_item(
+    name: str, object_node: dict, line: str, row: int, character: int
+) -> CompletionItem:
+    attributes = object_node.get('attributes', {})
+    attribute_names = list(attributes.keys())
+    attribute_snippet = ",\n".join(
+        f"\t{attribute} = ${{{index}:{attribute}}}"
+        for index, attribute in enumerate(attribute_names, start=1)
+    )
+    word_range = _completion_word_range(line, row, character)
+    has_initializer = line[word_range.end.character:].lstrip().startswith('{')
+    insert_text = name
+    if attribute_names and not has_initializer:
+        insert_text += " {\n" + attribute_snippet + "\n}"
+
+    return CompletionItem(
+        label=name,
+        kind=CompletionItemKind.Class,
+        detail=f"object: {name}",
+        documentation=(
+            "Atributos:\n- " + "\n- ".join(attribute_names)
+            if attribute_names
+            else "Sin atributos"
+        ),
+        text_edit=TextEdit(range=word_range, new_text=insert_text),
+        insert_text_format=InsertTextFormat.Snippet,
+    )
+
 
 @server.feature(TEXT_DOCUMENT_COMPLETION, CompletionOptions(trigger_characters=['.', '"', '{', ',']))
 def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
@@ -215,27 +330,20 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
     document = ls.workspace.get_text_document(uri)
 
     file_info = HEZA_GLOBAL_CACHE.get(uri)
-    global_scope = None
-    
-    if file_info:
-        global_scope = file_info['scope']
-
-    if not file_info:
-        return
-    
+    global_scope = file_info['scope'] if file_info else None
     scope_actual = global_scope.buscar_scope(row=row, col=col) if global_scope else None
     simbolos = scope_actual.obtener_simbolos_visibles() if scope_actual else {'variables': {}, 'funciones': {}, 'objetos': {}}
 
     items = []
-
     linea_texto = document.lines[row - 1]
-    linea_hasta_cursor_raw = linea_texto[:col - 1]
+    py_col = _utf16_col_a_py(linea_texto, params.position.character)
+    linea_hasta_cursor_raw = linea_texto[:py_col]
     text_hasta_cursor = linea_hasta_cursor_raw.strip()
 
     import re
     import os
     from urllib.parse import urlparse, unquote
-    from lsprotocol.types import CompletionItemLabelDetails, TextEdit, Range, Position
+    from lsprotocol.types import CompletionItemLabelDetails
 
     # =========================================================================
     # EXTRACTOR DE RUTAS BASE (Centralizado para evitar sugerir el propio archivo)
@@ -359,7 +467,7 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
     # CONTEXTO C: Acceso a Atributos Aninados (obj.attr1.attr2)
     # =========================================================================
     if text_hasta_cursor.endswith('.') and scope_actual:
-        match = re.search(r'([a-zA-Z_]\w*(?:\.[a-zA-Z_]\w*)*)\.$', text_hasta_cursor)
+        match = re.search(rf'([{ID_START}][{ID_CONTINUE}]*(?:\.[{ID_START}][{ID_CONTINUE}]*)*)\.$', text_hasta_cursor)
         if match:
             cadena_completa = match.group(1)
             partes = cadena_completa.split('.')
@@ -415,39 +523,60 @@ def proveer_autocompletado(ls: LanguageServer, params: CompletionParams):
     # =========================================================================
     # CONTEXTO D: Ámbito General (Variables, Funciones y Objetos locales/globales)
     # =========================================================================
-    elif scope_actual:
-        for var_name in simbolos["variables"]:
-            items.append(CompletionItem(
-                label=var_name,
-                kind=CompletionItemKind.Variable,
-                detail=f"Variable: {inferences_type(simbolos['variables'][var_name].get('value'), scope_actual).__str__()}"
-            ))
-            
+    else:
+        word_range = _completion_word_range(linea_texto, row - 1, col - 1)
+
+        if scope_actual:
+            for var_name, var_data in simbolos["variables"].items():
+                alias = _ascii_alias(var_name)
+                tipo_str = inferences_type(var_data.get('value'), scope_actual).__str__()
+                items.append(CompletionItem(
+                    label=var_name if alias == var_name else f"{var_name}  ({alias})",
+                    filter_text=f"{var_name} {alias}",
+                    kind=CompletionItemKind.Variable,
+                    detail=f"Variable: {tipo_str}",
+                    text_edit=TextEdit(range=word_range, new_text=var_name),
+                ))
+
+        # 2. Funciones (soporta buscar '𝜆_max()' escribiendo 'lambdamax')
         for func_name, func_node in simbolos["funciones"].items():
-            params_ = func_node.get('params', func_node.get('args', []))
-            params_str = ", ".join(params_)
-            snippet_args = ", ".join([f"${{{i+1}:{p}}}" for i, p in enumerate(params_)])
-            
-            items.append(CompletionItem(
-                label=func_name,
-                kind=CompletionItemKind.Function,
-                detail=f"fun {func_name}({params_str})",
-                insert_text=f"{func_name}({snippet_args})",
-                insert_text_format=InsertTextFormat.Snippet
-            ))
-            
+            item = _function_completion_item(
+                name=func_name,
+                function_node=func_node,
+                line=linea_texto,
+                row=row - 1,
+                character=col - 1,
+            )
+            alias = _ascii_alias(func_name)
+            if alias != func_name:
+                item.label = f"{func_name}  ({alias})"
+                item.filter_text = f"{func_name} {alias}"
+            items.append(item)
+
+        # 3. Objetos (soporta buscar '𝛺_sys' escribiendo 'Omegasys')
         for obj_name, obj_node in simbolos["objetos"].items():
-            atributos = obj_node.get('attributes', {})
-            attr_names = list(atributos.keys())
-            attr_str = ",\n".join([f"\t{p} = ${{{i+1}:{p}}}" for i, p in enumerate(attr_names)])
-            
+            item = _object_completion_item(
+                name=obj_name,
+                object_node=obj_node,
+                line=linea_texto,
+                row=row - 1,
+                character=col - 1,
+            )
+            alias = _ascii_alias(obj_name)
+            if alias != obj_name:
+                item.label = f"{obj_name}  ({alias})"
+                item.filter_text = f"{obj_name} {alias}"
+            items.append(item)
+
+        # 4. Griegas cursivas base (para declarar nuevas variables como 'alpha' -> '𝛼')
+        for nombre_griega, simbolo in GRIEGAS_CURSIVAS.items():
             items.append(CompletionItem(
-                label=obj_name,
-                kind=CompletionItemKind.Class,
-                detail=f"object: {obj_name}",
-                documentation=f"Atributos:\n- " + "\n- ".join(attr_names) if attr_names else "Sin atributos",
-                insert_text=obj_name + (" {\n" + attr_str + "\n}" if len(attr_names) > 0 else ""),
-                insert_text_format=InsertTextFormat.Snippet
+                label=f"{nombre_griega} → {simbolo}",
+                filter_text=nombre_griega,
+                sort_text=f"z_{nombre_griega}",
+                kind=CompletionItemKind.Constant,
+                detail=f"Símbolo matemático {simbolo}",
+                text_edit=TextEdit(range=word_range, new_text=simbolo),
             ))
 
     return CompletionList(is_incomplete=False, items=items)
@@ -468,9 +597,7 @@ def proveer_ayuda_firma(ls: LanguageServer, params: SignatureHelpParams):
     if not texto_hasta_cursor:
         return None
 
-    import re
-
-    match = re.search(r'([a-zA-Z_]\w*)\s*\(([^)]*)$', texto_hasta_cursor)
+    match = re.search(rf'([{ID_START}][{ID_CONTINUE}]*)\s*\(([^)]*)$', texto_hasta_cursor)
 
     if not match: return None
 
@@ -548,10 +675,11 @@ def proveer_definicion(ls: LanguageServer, params: DefinitionParams):
     uri = params.text_document.uri
     document = ls.workspace.get_text_document(uri)
     
-    # Extraemos la palabra sobre la que el usuario hizo Ctrl+Click o pulsó F12
-    palabra_bajo_cursor = document.word_at_position(params.position)
+    palabra_bajo_cursor = extraer_identificador_en_posicion(document.lines[params.position.line], params.position.character)
     if not palabra_bajo_cursor:
         return None
+
+    palabra_bajo_cursor = palabra_bajo_cursor[0]
     
     row = params.position.line + 1
     col = params.position.character + 1
@@ -620,10 +748,12 @@ def proveer_hover(ls: LanguageServer, params: HoverParams):
     uri = params.text_document.uri
     document = ls.workspace.get_text_document(uri)
 
-    palabra_bajo_cursor = document.word_at_position(params.position)
+    palabra_bajo_cursor = extraer_identificador_en_posicion(document.lines[params.position.line], params.position.character)
 
     if not palabra_bajo_cursor:
         return None
+
+    palabra_bajo_cursor = palabra_bajo_cursor[0]
     
     row = params.position.line + 1
     col = params.position.character + 1
@@ -708,14 +838,12 @@ def proveer_resaltado_semantico(ls: LanguageServer, params: SemanticTokensParams
 
     uri = params.text_document.uri
     source_code = ls.workspace.get_text_document(uri).source
+    lineas_src = source_code.splitlines()
 
     tokens = []
-
     try:
-
         tokens = Lexer(code=source_code).tokenize()
-
-    except Exception as _:
+    except Exception:
         pass
 
     identificadores = get_all_id_tokens(tokens=tokens)
@@ -727,16 +855,19 @@ def proveer_resaltado_semantico(ls: LanguageServer, params: SemanticTokensParams
     file_info = HEZA_GLOBAL_CACHE.get(uri)
 
     if file_info:
-        
         global_scope = file_info['scope']
 
         for _, nombre, fila, col in identificadores:
-
             linea_actual = fila - 1
-            col_actual = col - 1
-            longitud = len(nombre)
+            linea_str = lineas_src[linea_actual] if linea_actual < len(lineas_src) else ""
+            py_start = max(0, col - 1)
 
-            scope_actual = global_scope.buscar_scope(row=linea_actual + 1, col=col_actual + 1)
+            # Convertimos columna y longitud a UTF-16 para VS Code
+            col_actual_utf16 = _py_col_a_utf16(linea_str, py_start)
+            longitud_utf16 = _utf16_len(nombre)
+
+            # Para buscar el scope interno en Python seguimos usando fila y col del lexer
+            scope_actual = global_scope.buscar_scope(row=fila, col=col)
             if not scope_actual:
                 scope_actual = global_scope
 
@@ -754,16 +885,17 @@ def proveer_resaltado_semantico(ls: LanguageServer, params: SemanticTokensParams
                 delta_linea = linea_actual - linea_anterior
 
                 if delta_linea > 0:
-                    delta_col = col_actual
+                    delta_col = col_actual_utf16
                 else:
-                    delta_col = col_actual - col_anterior
+                    delta_col = col_actual_utf16 - col_anterior
 
-                data.extend([delta_linea, delta_col, longitud, tipo_token, 0])
+                data.extend([delta_linea, delta_col, longitud_utf16, tipo_token, 0])
 
                 linea_anterior = linea_actual
-                col_anterior = col_actual
+                col_anterior = col_actual_utf16
 
     return SemanticTokens(data=data)
+
 
 @server.feature(TEXT_DOCUMENT_DID_OPEN)
 def al_abrir(ls, params):

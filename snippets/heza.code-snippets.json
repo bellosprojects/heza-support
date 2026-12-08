@@ -81,7 +81,7 @@
   },
   "Pi (π)": {
     "prefix": "pi",
-    "body": "π",
+    "body": "𝜋",
     "description": "Pi: π"
   },
   "Unión (∪)": {
@@ -98,6 +98,11 @@
     "prefix": "cross",
     "body": "⨉",
     "description": "Cruz: ⨉"
+  },
+  "Dot (∙)": {
+    "prefix": "dot",
+    "body": "∙",
+    "description": "Dot: ∙"
   },
   "Subconjunto (⊂)": {
     "prefix": "subset",
@@ -129,10 +134,10 @@
     "body": "∇",
     "description": "Operador Nabla: ∇"
   },
-  "Delta (Δ)": {
-    "prefix": "delta",
+  "Symetric Difference (Δ)": {
+    "prefix": "symetricdifference",
     "body": "Δ",
-    "description": "Delta: Δ"
+    "description": "Symetric Difference: Δ"
   },
   "Parcial (∂)": {
     "prefix": "partial",

@@ -2,7 +2,7 @@
   "name": "heza-support",
   "displayName": "Heza Support",
   "description": "Soporte de lenguaje Heza para VS Code con resaltado, LSP, diagnosticos, autocompletado y ejecucion de scripts",
-  "version": "0.0.10",
+  "version": "0.0.14",
   "type": "module",
   "engines": {
     "vscode": "^1.110.0"
@@ -36,7 +36,7 @@
   "main": "./dist/extension.cjs",
   "scripts": {
     "bundle": "esbuild ./src/extension.js --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.cjs",
-    "build:server": "cd server",
+    "build:server": "cd server && python -m PyInstaller --clean --noconfirm HezaLSP.spec",
     "build": "npm run bundle && npm run build:server",
     "vscode:prepublish": "npm run build"
   },
@@ -76,6 +76,14 @@
         "command": "heza.runScript",
         "title": "Ejecutar script Heza",
         "icon": "$(play)"
+      },
+      {
+        "command": "heza.toggleSubscript",
+        "title": "Heza: Alternar escritura en subindice"
+      },
+      {
+        "command": "heza.toggleSuperscript",
+        "title": "Heza: Alternar escritura en superíndice"
       }
     ],
     "keybindings": [
@@ -83,6 +91,16 @@
         "command": "heza.runScript",
         "key": "ctrl+f5",
         "when": "editorLangId == heza"
+      },
+      {
+        "command": "heza.toggleSubscript",
+        "key": "alt+-",
+        "when": "editorTextFocus && editorLangId == heza"
+      },
+      {
+        "command": "heza.toggleSuperscript",
+        "key": "alt+=",
+        "when": "editorTextFocus && editorLangId == heza"
       }
     ],
     "menus": {

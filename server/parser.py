@@ -170,7 +170,10 @@ class Parser:
         return left
     
     def parse_expresion(self):
-        return self.parse_binary_operation_logic()
+        expression = self.parse_binary_operation_logic()
+        if self.current_token and self.current_token[0] == 'DPUNTO':
+            return self.parse_range(expression)
+        return expression
     
     def parse_binary_operation_logic(self):
         left = self.parse_unary_operation_logic()
@@ -207,7 +210,7 @@ class Parser:
     
     def parse_binary_operation_relational(self):
         left = self.parse_binary_operation_add_sub()
-        while self.current_token is not None and self.current_token[0] in ['COMPARACION','DIFFERENT','MAYORE','MENORE','MAYOR','MENOR','IN', 'NOTIN', 'DEL']:
+        while self.current_token is not None and self.current_token[0] in ['COMPARACION','DIFFERENT','MAYORE','MENORE','MAYOR','MENOR','IN', 'NOTIN', 'DEL', 'SUBJET']:
             convertion_table = {
                 'COMPARACION': 'equal',
                 'DIFFERENT': 'nEqual',
@@ -217,7 +220,8 @@ class Parser:
                 'MENORE': 'lessEqual',
                 'IN': 'in',
                 'NOTIN': 'notin',
-                'DEL': 'del'
+                'DEL': 'del',
+                'SUBJET': 'subset'
             }
             op = convertion_table[self.current_token[0]]
             fila = self.current_token[2] if len(self.current_token) > 2 else None
@@ -360,6 +364,8 @@ class Parser:
                 values = [first]
                 while self.current_token and self.current_token[0] == 'COMA':
                     self.advance()
+                    if self.current_token and self.current_token[0] == 'CLOSEP':
+                        break
                     values.append(self.parse_expresion())
                 if not self.current_token or self.current_token[0] != 'CLOSEP':
                     self.error("Se esperaba ) para cerrar la tupla")
@@ -423,8 +429,9 @@ class Parser:
             return self.parse_postfix(node)
 
         elif self.current_token[0] == 'NULL':
+            value = self.current_token[1]
             self.advance()
-            node = {"type": "null"}
+            node = {"type": "set", "value": []} if value == '∅' else {"type": "null"}
             return self.parse_postfix(node)
 
         elif self.current_token[0] == 'INFINITE':
@@ -443,13 +450,11 @@ class Parser:
 
         elif self.current_token[0] == 'ARROBA':
             self.advance()
-            expr = self.parse_expresion()
-            node = {"type": "arroba", "value": expr}
-            return self.parse_postfix(node)
+            return self.parse_arroba()
 
         elif self.current_token[0] == 'OPENC':
             self.advance()
-            return self.parse_range()
+            return self.parse_postfix(self.parse_list())
 
         elif self.current_token[0] == 'SUMMATION':
             self.advance()
@@ -467,6 +472,37 @@ class Parser:
             self.advance()
             return self.parse_derivative(its_partial=True)
 
+        elif self.current_token[0] == 'NABLA':
+            self.advance()
+            if not self.current_token or self.current_token[0] != 'OPENP':
+                self.error("Se esperaba ( después de ∇")
+            self.advance()
+            fila = self.current_token[2] if self.current_token else 1
+            columna = self.current_token[3] if self.current_token else 1
+            args = self.parse_arguments()
+            if not self.current_token or self.current_token[0] != 'CLOSEP':
+                self.error("Se esperaba ) para cerrar ∇")
+            fila_end = self.current_token[2]
+            columna_end = self.current_token[3]
+            self.advance()
+            if len(args) != 2 or args[1].get("type") != "tuple":
+                self.error("∇ requiere una expresión y una tupla de variables")
+            variables = args[1].get("values", [])
+            if any(variable.get("type") != "id" for variable in variables):
+                self.error("Las variables de ∇ deben ser identificadores")
+            self.mini_scopes.append({
+                "vars": [variable["value"] for variable in variables],
+                "fila": fila,
+                "columna": columna,
+                "fila_end": fila_end,
+                "columna_end": columna_end
+            })
+            return self.parse_postfix({
+                "type": "nabla",
+                "expression": args[0],
+                "variables": args[1],
+            })
+
         elif self.current_token[0] == 'INTEGRAL':
             self.advance()
             return self.parse_integral()
@@ -479,6 +515,21 @@ class Parser:
             return node
 
         elif self.current_token[0] == 'BARRA':
+            if self.pos + 1 < len(self.tokens) and self.tokens[self.pos + 1][0] == 'BARRA':
+                self.advance()
+                self.advance()
+                value = self.parse_expresion()
+                if (
+                    not self.current_token
+                    or self.current_token[0] != 'BARRA'
+                    or self.pos + 1 >= len(self.tokens)
+                    or self.tokens[self.pos + 1][0] != 'BARRA'
+                ):
+                    self.error("Se esperaban || para cerrar la norma")
+                self.advance()
+                self.advance()
+                return self.parse_postfix({"type": "norm", "value": value})
+
             self.advance()
             value = self.parse_expresion()
             if not self.current_token or self.current_token[0] != 'BARRA':
@@ -546,47 +597,62 @@ class Parser:
             "value": var_name
         }
     
-    def parse_range(self):
-        if not self.current_token:
-            self.error("Se esperaba un valor para fromValue en Rango")
-        fromValue = self.parse_expresion()
+    def parse_arroba(self):
+        if not self.current_token or self.current_token[0] != 'ID':
+            self.error("Se esperaba un identificador despues de @")
 
+        definition = self.current_token[1]
+        self.advance()
+        if definition not in ('Set', 'Scalar', 'Bool', 'Tuple'):
+            self.error(f"Definicion abstracta invalida: '{definition}'")
+        if definition != 'Tuple':
+            return {"type": "abstract", "definition": definition, "params": []}
+
+        if not self.current_token or self.current_token[0] != 'OPENP':
+            self.error("Se esperaba ( para inicializar la tupla abstracta")
+        self.advance()
+        names = []
+        while self.current_token and self.current_token[0] == 'ID':
+            names.append(self.current_token[1])
+            self.advance()
+            if not self.current_token or self.current_token[0] != 'COMA':
+                break
+            self.advance()
+        if not self.current_token or self.current_token[0] != 'CLOSEP':
+            self.error("Se esperaba ) para cerrar la tupla abstracta")
+        self.advance()
+        return {"type": "abstract", "definition": definition, "params": names}
+
+    def parse_range(self, fromValue):
         if not self.current_token or self.current_token[0] != 'DPUNTO':
             self.error("Se esperaba .. despues de fromValue en Rango")
         self.advance()
-
         if not self.current_token:
             self.error("Se esperaba un valor para toValue en Rango")
-        toValue = self.parse_expresion()
-
-        if not self.current_token:
-            self.error("Se esperaba ] para cerrar el Rango")
-
-        if self.current_token[0] == "CLOSEC":
-            self.advance()
-            return {
-                "type": "range",
-                "fromValue": fromValue,
-                "toValue": toValue
-            }
-        if self.current_token[0] != "DOUBLE":
-            self.error("Se esperaba : para indicar el step en Rango o ] para cerrar")
-        self.advance()
-
-        if not self.current_token:
-            self.error("Se esperaba un valor para step en Rango")
-        step = self.parse_expresion()
-
-        if not self.current_token or self.current_token[0] != 'CLOSEC':
-            self.error("Se esperaba ] para cerrar el rango")
-        self.advance()
-
-        return {
+        toValue = self.parse_binary_operation_logic()
+        range_node = {
             "type": "range",
             "fromValue": fromValue,
             "toValue": toValue,
-            "step": step
         }
+        if self.current_token and self.current_token[0] == 'DOUBLE':
+            self.advance()
+            if not self.current_token:
+                self.error("Se esperaba un valor para step en Rango")
+            range_node["step"] = self.parse_binary_operation_logic()
+        return range_node
+
+    def parse_list(self):
+        values = []
+        while self.current_token and self.current_token[0] != 'CLOSEC':
+            values.append(self.parse_expresion())
+            if not self.current_token or self.current_token[0] != 'COMA':
+                break
+            self.advance()
+        if not self.current_token or self.current_token[0] != 'CLOSEC':
+            self.error("Se esperaba ] para cerrar la lista")
+        self.advance()
+        return {"type": "list", "values": values}
     
     def parse_summation(self):
         if not self.current_token or self.current_token[0] != 'OPENP':
@@ -840,6 +906,8 @@ class Parser:
         if not self.current_token or self.current_token[0] not in ExpresionValues:
             self.error("Se esperaba una expresion como funcion despues d(")
         
+        fila = self.current_token[2]
+        columna = self.current_token[3]
         expresion = self.parse_expresion()
 
         if not self.current_token or self.current_token[0] != 'CLOSEP':
@@ -854,10 +922,20 @@ class Parser:
             self.error("Se esperaba un identificador como variable en derivative")
 
         var = self.current_token[1]
+        var_fila = self.current_token[2]
+        var_columna = self.current_token[3]
         self.advance()
 
         if len(var) != 2 or var[0] != 'd' or not str(var[1]).isalpha():
             self.error(f"La expresion {var} no es valida como diferencial")
+
+        self.mini_scopes.append({
+            "vars": [var[1]],
+            "fila": fila,
+            "columna": columna,
+            "fila_end": var_fila,
+            "columna_end": var_columna + len(var)
+        })
 
         return {
             "type": "derivative",
@@ -1027,33 +1105,38 @@ class Parser:
                 "expresion": expresion
             }
         
-        if self.current_token[0] != 'COMA':
-            self.error("Se esperaba ) para cerrar eval")
-        self.advance()
+        substitutions = []
+        while self.current_token and self.current_token[0] == 'COMA':
+            self.advance()
+            if not self.current_token or self.current_token[0] != 'ID':
+                self.error("Se esperaba un identificador como variable en eval")
+            var = self.current_token[1]
+            self.advance()
 
-        if not self.current_token or self.current_token[0] != 'ID':
-            self.error("Se esperaba un identificador como variable en eval")
-        var = self.current_token[1]
-        self.advance()
+            if not self.current_token or self.current_token[0] != 'ASIGNACION':
+                self.error(f"Se esperaba = despues {var} en eval")
+            self.advance()
 
-        if not self.current_token or self.current_token[0] != 'ASIGNACION':
-            self.error(f"Se esperaba = despues {var} en eval")
-        self.advance()
+            if not self.current_token or self.current_token[0] not in ExpresionValues:
+                self.error(f"Se esperaba un valor despues de {var} = en eval")
+            substitutions.append({
+                "var": var,
+                "value": self.parse_expresion(),
+            })
 
-        if not self.current_token or self.current_token[0] not in ExpresionValues:
-            self.error(f"Se esperaba un valor despues de {var} = en eval")
-        value = self.parse_expresion()
-
+        if not substitutions:
+            self.error("eval requiere al menos una sustitucion o )")
         if not self.current_token or self.current_token[0] != 'CLOSEP':
             self.error("Se esperaba ) para cerrar eval")
         self.advance()
 
-        return {
+        result = {
             "type": "eval",
             "expresion": expresion,
-            "var": var,
-            "value": value
-        } 
+            "substitutions": substitutions,
+        }
+        result.update(substitutions[0])
+        return result
     
     def parse_reference(self):
         if not self.current_token or self.current_token[0] not in ExpresionValues:

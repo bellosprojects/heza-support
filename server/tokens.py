@@ -1,7 +1,51 @@
+MATHS_IDS = [
+    '𝛼',
+    '𝛽',
+    '𝛾',
+    '𝜖',
+    '𝜂',
+    '𝜁',
+    '𝜃',
+    '𝜅',
+    '𝜆',
+    '𝛿',
+    '𝜇',
+    '𝜉',
+    '𝜎',
+    '𝜏',
+    '𝜒',
+    '𝜓',
+    '𝜙',
+    '𝜔',
+    '𝛬',
+    '𝛩',
+    '𝛶',
+    '𝛷',
+    '𝛹',
+    '𝛺',
+    '𝛥',
+    '𝛴',
+    '𝛱',
+    '𝛤',
+    '𝜋',
+]
+
+extra_ids = "".join(MATHS_IDS)
+
+SUB_SUPER = (
+    r"\u2080-\u2089"                          
+    r"\u2090-\u209C"
+    r"\u1D62-\u1D6A"
+    r"\u2070\u00B9\u00B2\u00B3\u2074-\u2079"
+    r"\u2071\u207F"
+    r"\u02B0-\u02B8\u02E0-\u02E4"
+    r"\u1D2C-\u1D61"
+)
+
 tokens = [
 
-    #palabras
-    ('ID', r'[a-zA-Z_]\w*'),
+    #identificadores
+    ('ID', rf'[a-zA-Z_{extra_ids}][a-zA-Z0-9_{extra_ids}{SUB_SUPER}]*'),
 
     #Signos
     ('ADD', r'←'),
@@ -29,6 +73,7 @@ tokens = [
     ('SIMETRIC_DIFFERENCE', r'Δ'),
     ('NABLA', r'∇'),
     ('CROSS', r'⨉'),
+    ('DOT', r'∙'),
     
     #Patrones
     ('NUMBER', r'\d+(\.\d+)?([eE][+-]\d+)?'),
@@ -117,6 +162,7 @@ keyword = [
     'else',
     'return',
     'while',
+    'null',
     'use',
     'copy',
     'fun',

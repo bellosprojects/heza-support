@@ -141,6 +141,83 @@ function runInstaller(setupPath) {
 export function activate(context) {
     console.log('¡Iniciando activación de la extensión Heza!');
 
+    const SUB_MAP = {
+        '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄',
+        '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉',
+        'a': 'ₐ', 'e': 'ₑ', 'o': 'ₒ', 'x': 'ₓ', 'h': 'ₕ',
+        'k': 'ₖ', 'l': 'ₗ', 'm': 'ₘ', 'n': 'ₙ', 'p': 'ₚ',
+        's': 'ₛ', 't': 'ₜ', 'i': 'ᵢ', 'r': 'ᵣ', 'u': 'ᵤ', 'v': 'ᵥ'
+    };
+
+    const SUPER_MAP = {
+        '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
+        '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
+        'a': 'ᵃ', 'b': 'ᵇ', 'c': 'ᶜ', 'd': 'ᵈ', 'e': 'ᵉ', 'f': 'ᶠ',
+        'g': 'ᵍ', 'h': 'ʰ', 'i': 'ⁱ', 'j': 'ʲ', 'k': 'ᵏ', 'l': 'ˡ',
+        'm': 'ᵐ', 'n': 'ⁿ', 'o': 'ᵒ', 'p': 'ᵖ', 'r': 'ʳ', 's': 'ˢ',
+        't': 'ᵗ', 'u': 'ᵘ', 'v': 'ᵛ', 'w': 'ʷ', 'x': 'ˣ', 'y': 'ʸ', 'z': 'ᶻ',
+        'A': 'ᴬ', 'B': 'ᴮ', 'D': 'ᴰ', 'E': 'ᴱ', 'G': 'ᴳ', 'H': 'ᴴ',
+        'I': 'ᴵ', 'J': 'ᴶ', 'K': 'ᴷ', 'L': 'ᴸ', 'M': 'ᴹ', 'N': 'ᴺ',
+        'O': 'ᴼ', 'P': 'ᴾ', 'R': 'ᴿ', 'T': 'ᵀ', 'U': 'ᵁ', 'V': 'ⱽ', 'W': 'ᵂ'
+    };
+
+    let scriptMode = null; // null | 'sub' | 'super'
+    let isApplyingEdit = false;
+
+    const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+    context.subscriptions.push(statusBar);
+
+    function setScriptMode(mode) {
+        scriptMode = (scriptMode === mode) ? null : mode;
+        if (scriptMode === 'sub') {
+            statusBar.text = "$(chevron-down) Heza: Subíndice (xₙ)";
+            statusBar.show();
+        } else if (scriptMode === 'super') {
+            statusBar.text = "$(chevron-up) Heza: Superíndice (xⁿ)";
+            statusBar.show();
+        } else {
+            statusBar.hide();
+        }
+    }
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand('heza.toggleSubscript', () => setScriptMode('sub')),
+        vscode.commands.registerCommand('heza.toggleSuperscript', () => setScriptMode('super'))
+    );
+
+    context.subscriptions.push(
+        vscode.workspace.onDidChangeTextDocument(async (event) => {
+            if (!scriptMode || isApplyingEdit) return;
+            const editor = vscode.window.activeTextEditor;
+            if (!editor || event.document !== editor.document || event.document.languageId !== 'heza') {
+                return;
+            }
+            if (event.contentChanges.length !== 1) return;
+
+            const change = event.contentChanges[0];
+            const text = change.text;
+
+            if (text.length === 1 && change.rangeLength === 0) {
+                const activeMap = scriptMode === 'sub' ? SUB_MAP : SUPER_MAP;
+                const mapped = activeMap[text];
+
+                if (mapped) {
+                    isApplyingEdit = true;
+                    try {
+                        const pos = change.range.start;
+                        await editor.edit(editBuilder => {
+                            editBuilder.replace(new vscode.Range(pos, pos.translate(0, 1)), mapped);
+                        }, { undoStopBefore: false, undoStopAfter: false });
+                    } finally {
+                        isApplyingEdit = false;
+                    }
+                } else {
+                    setScriptMode(null);
+                }
+            }
+        })
+    );
+
     let runFileCommand = vscode.commands.registerCommand('heza.runScript', async () => {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {

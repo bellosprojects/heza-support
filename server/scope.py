@@ -1,136 +1,68 @@
-FUNCIONES_NATIVAS : dict[str, dict[str, str | list[str] | list[dict[str, str | list[dict[str, str | int]]]]]] = {
-    'rand': {
+def _builtin_function(
+    params: list[str], docstring: str, return_type: str
+) -> dict[str, object]:
+    return {
         "type": "builtin_function",
-        "params": ["min", "max"],
-        "docstring": "Número aleatorio entre min y max (incluyendo extremos).",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "number",
-                "value": 0
-            }]
-        }]
-    },
-    'sin': {
-        "type": "builtin_function",
-        "params": ["x"],
-        "docstring": "Calcula el seno de un ángulo x expresado en radianes.",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "number",
-                "value": 0
-            }]
-        }]
-    },
-    'cos': {
-        "type": "builtin_function",
-        "params": ["x"],
-        "docstring": "Calcula el coseno de un ángulo x expresado en radianes.",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "number",
-                "value": 0
-            }]
-        }]
-    },
-    'tan': {
-        "type": "builtin_function",
-        "params": ["x"],
-        "docstring": "Calcula la tangente de un ángulo x expresado en radianes.",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "number",
-                "value": 0
-            }]
-        }]
-    },
-    'ln': {
-        "type": "builtin_function",
-        "params": ["x"],
-        "docstring": "Calcula el logaritmo natural de un ángulo x expresado en radianes.",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "number",
-                "value": 0
-            }]
-        }]
-    },
-    'exp': {
-        "type": "builtin_function",
-        "params": ["x"],
-        "docstring": "Calcula el exponencial de un ángulo x expresado en radianes.",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "number",
-                "value": 0
-            }]
-        }]
-    },
-    'pressed': {
-        "type": "builtin_function",
-        "params": ["key"],
-        "docstring": "Detecta de la tecla key esta presionada en el instante de la llamada.",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "bool",
-                "value": True
-            }]
-        }]
-    },
-    'sleep': {
-        "type": "builtin_function",
-        "params": ["ms"],
-        "docstring": "Duerme el programa ms milisegundos. Devuelve null.",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "null"
-            }]
-        }]
-    },
-    'lim': {
-        "type": "builtin_function",
-        "params": ["expr", "var -> value"],
-        "docstring": "Evalua el limite cuando la variable var de expr tiende a value.",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "expresion",
-                "value": "x"
-            }]
-        }]
-    },
-    "d": {
-        "type": "builtin_function",
-        "params": ["expr"],
-        "docstring": "Evalua la derivada simbolica de expr.",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "expresion",
-                "value": "x"
-            }]
-        }]
-    },
-    "eval": {
-        "type": "builtin_function",
-        "params": ["expr", "var = value"],
-        "docstring": "Evalua expr sustituyendo var por value",
-        "body": [{
-            "type": "return",
-            "values": [{
-                "type": "expresion",
-                "value": "x"
-            }]
-        }]
+        "params": params,
+        "docstring": docstring,
+        "return_type": return_type,
     }
+
+
+FUNCIONES_NATIVAS: dict[str, dict[str, object]] = {
+    "max": _builtin_function(["values"], "Máximo de un conjunto, lista o tupla.", "collection_item"),
+    "min": _builtin_function(["values"], "Mínimo de un conjunto, lista o tupla.", "collection_item"),
+    "det": _builtin_function(["matrix"], "Determinante de una matriz cuadrada.", "determinant"),
+    "rand": _builtin_function(["min", "max"], "Entero aleatorio entre min y max, inclusive.", "number"),
+    "random": _builtin_function([], "Número aleatorio entre 0 y 1.", "number"),
+    "ln": _builtin_function(["x"], "Logaritmo natural.", "number"),
+    "exp": _builtin_function(["x"], "Exponencial.", "number"),
+    "sqrt": _builtin_function(["x"], "Raíz cuadrada.", "number"),
+    "floor": _builtin_function(["x"], "Redondea hacia abajo.", "number"),
+    "ceil": _builtin_function(["x"], "Redondea hacia arriba.", "number"),
+    "abs": _builtin_function(["x"], "Valor absoluto.", "number"),
+    "round": _builtin_function(["x", "digits"], "Redondea a una cantidad de decimales; digits es opcional.", "number"),
+    "trunc": _builtin_function(["x"], "Trunca la parte decimal.", "number"),
+    "sign": _builtin_function(["x"], "Devuelve -1, 0 o 1 según el signo.", "number"),
+    "log": _builtin_function(["x", "base"], "Logaritmo de x en la base indicada.", "number"),
+    "degrees": _builtin_function(["x"], "Convierte radianes a grados.", "number"),
+    "radians": _builtin_function(["x"], "Convierte grados a radianes.", "number"),
+    "hypot": _builtin_function(["x", "y"], "Hipotenusa de un triángulo rectángulo.", "number"),
+    "factorial": _builtin_function(["x"], "Factorial de un entero no negativo.", "number"),
+    "gcd": _builtin_function(["x", "y"], "Máximo común divisor.", "number"),
+    "lcm": _builtin_function(["x", "y"], "Mínimo común múltiplo.", "number"),
+    "is_even": _builtin_function(["x"], "Indica si un entero es par.", "bool"),
+    "is_odd": _builtin_function(["x"], "Indica si un entero es impar.", "bool"),
+    "length": _builtin_function(["value"], "Longitud de texto o colección.", "number"),
+    "char_at": _builtin_function(["value", "index"], "Carácter de un texto en la posición indicada.", "text"),
+    "substring": _builtin_function(["value", "start", "end"], "Extrae un segmento de texto.", "text"),
+    "contains": _builtin_function(["value", "search"], "Indica si un texto contiene otro.", "bool"),
+    "starts_with": _builtin_function(["value", "prefix"], "Indica si un texto empieza con un prefijo.", "bool"),
+    "ends_with": _builtin_function(["value", "suffix"], "Indica si un texto termina con un sufijo.", "bool"),
+    "upper": _builtin_function(["value"], "Convierte el texto a mayúsculas.", "text"),
+    "lower": _builtin_function(["value"], "Convierte el texto a minúsculas.", "text"),
+    "trim": _builtin_function(["value"], "Elimina espacios al inicio y al final.", "text"),
+    "replace": _builtin_function(["value", "old", "new"], "Reemplaza ocurrencias de un texto.", "text"),
+    "split": _builtin_function(["value", "separator"], "Divide un texto y devuelve una lista de textos.", "text_list"),
+    "join": _builtin_function(["separator", "values"], "Une textos de una colección.", "text"),
+    "choice": _builtin_function(["values"], "Elige un elemento aleatorio de una colección.", "collection_item"),
+    "simplify": _builtin_function(["expression"], "Simplifica una expresión simbólica.", "same_as_argument"),
+    "pressed": _builtin_function(["key"], "Indica si la tecla está presionada.", "bool"),
+    "sleep": _builtin_function(["ms"], "Pausa el programa y devuelve null.", "null"),
+    "lim": _builtin_function(["expr", "var -> value"], "Evalúa un límite.", "expresion"),
+    "d": _builtin_function(["expr"], "Evalúa la derivada simbólica.", "expresion"),
+    "eval": _builtin_function(["expr", "var = value"], "Evalúa una expresión sustituyendo una variable.", "expresion"),
 }
+
+for _name in (
+    "sin", "cos", "tan", "cot", "sec", "csc",
+    "arcsin", "arccos", "arctan", "arccot", "arcsec", "arccsc",
+    "sinh", "cosh", "tanh", "coth", "sech", "csch",
+    "arcsinh", "arccosh", "arctanh", "arccoth", "arcsech", "arccsch",
+):
+    FUNCIONES_NATIVAS[_name] = _builtin_function(
+        ["theta"], f"Función trigonométrica o hiperbólica {_name}.", "number"
+    )
 
 TIPOS_NATIVOS = {
     'Text': {"type": "builtin_type", "docstring": "Cadena de caracteres nativa."},
@@ -141,6 +73,17 @@ TIPOS_NATIVOS = {
     'Null': {"type": "builtin_type", "docstring": "Valor nulo"},
     'Nah': {"type": "builtin_type", "docstring": "Indeterminacion (o no existe)"},
     'Expresion': {"type": "builtin_type", "docstring": "Expresion simbolica mutable"}
+}
+
+CONSTANTES_NATIVAS = {
+    "pi": {
+        "value": {"type": "number", "value": 3.141592653589793},
+        "docstring": "Constante matemática π (3.141592653589793).",
+    },
+    "𝜋": {
+        "value": {"type": "number", "value": 3.141592653589793},
+        "docstring": "Constante matemática π (3.141592653589793).",
+    },
 }
 
 from types_models import ObjectType
@@ -363,6 +306,9 @@ def get_symbols_from_use(module_name: str) -> dict:
 import math
 
 def generate_scope_from_ast(ast: list, mini_scopes: list = [], document_uri: str = "") -> Scope:
+    from types_inference import _get_collection_item_type, _merge_types, inferences_type
+    from types_models import BaseType, TupleType
+    from types_inference import UNKNOW
 
     global_scope = Scope(None, 1, 1, math.inf, math.inf)
 
@@ -371,6 +317,9 @@ def generate_scope_from_ast(ast: list, mini_scopes: list = [], document_uri: str
 
     for tipo_name, tipo in TIPOS_NATIVOS.items():
         global_scope.objetos[tipo_name] = tipo
+
+    for const_name, const_data in CONSTANTES_NATIVAS.items():
+        global_scope.variables[const_name] = const_data
 
     def _procesar_nodo(node: dict, scope_actual: Scope):
         if not isinstance(node, dict) or 'type' not in node:
@@ -486,9 +435,28 @@ def generate_scope_from_ast(ast: list, mini_scopes: list = [], document_uri: str
             )
 
             vars_names = node.get('vars', [])
+            sets = node.get('sets', [])
+            tuple_pattern = node.get('pattern_type') == 'tuple'
 
-            for var in vars_names:
-                nuevo_scope.add_variable(var, {})
+            for index, var in enumerate(vars_names):
+                iterable_node = sets[0] if tuple_pattern and sets else (
+                    sets[index] if index < len(sets) else {}
+                )
+                item_type = (
+                    _get_collection_item_type(inferences_type(iterable_node, scope_actual))
+                    if iterable_node else BaseType(UNKNOW)
+                )
+                if tuple_pattern:
+                    component_types = [
+                        candidate.inner_type[index]
+                        for candidate in item_type
+                        if isinstance(candidate, TupleType) and index < len(candidate.inner_type)
+                    ]
+                    item_type = _merge_types(component_types) if component_types else BaseType(UNKNOW)
+                nuevo_scope.add_variable(
+                    var,
+                    {"value": {"type": "inferred", "value": item_type}},
+                )
 
             for hijo in node.get('body', []):
                 _procesar_nodo(hijo, nuevo_scope)
