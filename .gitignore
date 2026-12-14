@@ -10,3 +10,4 @@ __pycache__
 *.hz
 server/build/
 server/dist/
+*.ini

@@ -758,6 +758,12 @@ def inferences_type(node: dict, scope: Scope) -> HezaType:
         symbol = scope.buscar_simbolo(nombre=var_name)
 
         if not symbol:
+            from scope import resolve_superfunction
+            super_match = resolve_superfunction(var_name)
+            if super_match:
+                base_name, _, super_info = super_match
+                if scope.buscar_simbolo(nombre=base_name):
+                    return BaseType(super_info.get("type", UNKNOW))
             return BaseType(UNKNOW)
         
         if symbol.get('type') == 'object':

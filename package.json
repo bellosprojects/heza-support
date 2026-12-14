@@ -84,6 +84,10 @@
       {
         "command": "heza.toggleSuperscript",
         "title": "Heza: Alternar escritura en superíndice"
+      },
+      {
+        "command": "heza.toggleSelectionOnly",
+        "title": "Heza: Alternar ejecutar solo seleccion"
       }
     ],
     "keybindings": [
@@ -100,6 +104,11 @@
       {
         "command": "heza.toggleSuperscript",
         "key": "alt+=",
+        "when": "editorTextFocus && editorLangId == heza"
+      },
+      {
+        "command": "heza.toggleSelectionOnly",
+        "key": "alt+s",
         "when": "editorTextFocus && editorLangId == heza"
       }
     ],
@@ -123,7 +132,8 @@
   "publisher": "bellosprojects",
   "author": {
     "name": "Bello's Projects",
-    "email": "bello.angel1505@gmail.com"
+    "email": "bello.angel1505@gmail.com",
+    "url": "https://github.com/bellosprojects"
   },
   "devDependencies": {
     "@vscode/vsce": "^4.0.0",

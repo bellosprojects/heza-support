@@ -5,6 +5,7 @@ import * as child_process from 'child_process';
 import * as https from 'https';
 import * as url from 'url';
 import { LanguageClient } from 'vscode-languageclient/node';
+import * as os from "os";
 
 let client;
 
@@ -218,6 +219,32 @@ export function activate(context) {
         })
     );
 
+        let runSelectedOnly = false;
+
+    const selectionStatusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 99);
+    selectionStatusBar.command = 'heza.toggleSelectionOnly';
+    context.subscriptions.push(selectionStatusBar);
+
+    function updateSelectionStatusBar(){
+        if(runSelectedOnly){
+            selectionStatusBar.text = "$(selection) Heza: Solo seleccion";
+            selectionStatusBar.tooltip = "Ejecutar solo seleccion activa (click para desactivar)";
+            selectionStatusBar.show();
+        } else {
+            selectionStatusBar.hide();
+        }
+    }
+
+    context.subscriptions.push(
+        vscode.commands.registerCommand('heza.toggleSelectionOnly', () => {
+            runSelectedOnly = !runSelectedOnly;
+            updateSelectionStatusBar();
+            vscode.window.showInformationMessage(
+                `Heza: Ejecutar solo seleccion ${runSelectedOnly ? 'activado': 'desactivado'}.`
+            );
+        })
+    );
+
     let runFileCommand = vscode.commands.registerCommand('heza.runScript', async () => {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
@@ -283,6 +310,29 @@ export function activate(context) {
             }
         }
 
+        const tempPrefix = path.join(os.tmpdir(), 'heza-sel-');
+
+        try {
+            const entries = fs.readdirSync(os.tmpdir());
+            for (const entry of entries) {
+                if (entry.startsWith('heza-sel-') && entry.endsWith('.hz')) {
+                    const fullTemp = path.join(os.tmpdir(), entry);
+                    if (fs.statSync(fullTemp).isFile()) {
+                        fs.unlinkSync(fullTemp);
+                    }
+                }
+            }
+        } catch (_) {}
+
+        let targetPath = filePath;
+
+        if(runSelectedOnly && !editor.selection.isEmpty) {
+            const selectedCode = document.getText(editor.selection);
+            const tempFilePath = `${tempPrefix}${process.pid}-${Date.now()}.hz`;
+            fs.writeFileSync(tempFilePath, selectedCode, 'utf8');
+            targetPath = tempFilePath;
+        }
+
         const terminalName = 'Heza';
         let terminal = vscode.window.terminals.find(t => t.name === terminalName);
 
@@ -291,7 +341,7 @@ export function activate(context) {
         }
         terminal.show();
 
-        const command = `heza "${filePath}"`;
+        const command = `heza "${targetPath}"`;
         terminal.sendText(command);
     });
 

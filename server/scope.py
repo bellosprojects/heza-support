@@ -8,61 +8,36 @@ def _builtin_function(
         "return_type": return_type,
     }
 
+import subprocess
+import json
+
 
 FUNCIONES_NATIVAS: dict[str, dict[str, object]] = {
-    "max": _builtin_function(["values"], "Máximo de un conjunto, lista o tupla.", "collection_item"),
-    "min": _builtin_function(["values"], "Mínimo de un conjunto, lista o tupla.", "collection_item"),
-    "det": _builtin_function(["matrix"], "Determinante de una matriz cuadrada.", "determinant"),
-    "rand": _builtin_function(["min", "max"], "Entero aleatorio entre min y max, inclusive.", "number"),
-    "random": _builtin_function([], "Número aleatorio entre 0 y 1.", "number"),
-    "ln": _builtin_function(["x"], "Logaritmo natural.", "number"),
-    "exp": _builtin_function(["x"], "Exponencial.", "number"),
-    "sqrt": _builtin_function(["x"], "Raíz cuadrada.", "number"),
-    "floor": _builtin_function(["x"], "Redondea hacia abajo.", "number"),
-    "ceil": _builtin_function(["x"], "Redondea hacia arriba.", "number"),
-    "abs": _builtin_function(["x"], "Valor absoluto.", "number"),
-    "round": _builtin_function(["x", "digits"], "Redondea a una cantidad de decimales; digits es opcional.", "number"),
-    "trunc": _builtin_function(["x"], "Trunca la parte decimal.", "number"),
-    "sign": _builtin_function(["x"], "Devuelve -1, 0 o 1 según el signo.", "number"),
-    "log": _builtin_function(["x", "base"], "Logaritmo de x en la base indicada.", "number"),
-    "degrees": _builtin_function(["x"], "Convierte radianes a grados.", "number"),
-    "radians": _builtin_function(["x"], "Convierte grados a radianes.", "number"),
-    "hypot": _builtin_function(["x", "y"], "Hipotenusa de un triángulo rectángulo.", "number"),
-    "factorial": _builtin_function(["x"], "Factorial de un entero no negativo.", "number"),
-    "gcd": _builtin_function(["x", "y"], "Máximo común divisor.", "number"),
-    "lcm": _builtin_function(["x", "y"], "Mínimo común múltiplo.", "number"),
-    "is_even": _builtin_function(["x"], "Indica si un entero es par.", "bool"),
-    "is_odd": _builtin_function(["x"], "Indica si un entero es impar.", "bool"),
-    "length": _builtin_function(["value"], "Longitud de texto o colección.", "number"),
-    "char_at": _builtin_function(["value", "index"], "Carácter de un texto en la posición indicada.", "text"),
-    "substring": _builtin_function(["value", "start", "end"], "Extrae un segmento de texto.", "text"),
-    "contains": _builtin_function(["value", "search"], "Indica si un texto contiene otro.", "bool"),
-    "starts_with": _builtin_function(["value", "prefix"], "Indica si un texto empieza con un prefijo.", "bool"),
-    "ends_with": _builtin_function(["value", "suffix"], "Indica si un texto termina con un sufijo.", "bool"),
-    "upper": _builtin_function(["value"], "Convierte el texto a mayúsculas.", "text"),
-    "lower": _builtin_function(["value"], "Convierte el texto a minúsculas.", "text"),
-    "trim": _builtin_function(["value"], "Elimina espacios al inicio y al final.", "text"),
-    "replace": _builtin_function(["value", "old", "new"], "Reemplaza ocurrencias de un texto.", "text"),
-    "split": _builtin_function(["value", "separator"], "Divide un texto y devuelve una lista de textos.", "text_list"),
-    "join": _builtin_function(["separator", "values"], "Une textos de una colección.", "text"),
-    "choice": _builtin_function(["values"], "Elige un elemento aleatorio de una colección.", "collection_item"),
-    "simplify": _builtin_function(["expression"], "Simplifica una expresión simbólica.", "same_as_argument"),
-    "pressed": _builtin_function(["key"], "Indica si la tecla está presionada.", "bool"),
-    "sleep": _builtin_function(["ms"], "Pausa el programa y devuelve null.", "null"),
     "lim": _builtin_function(["expr", "var -> value"], "Evalúa un límite.", "expresion"),
     "d": _builtin_function(["expr"], "Evalúa la derivada simbólica.", "expresion"),
     "eval": _builtin_function(["expr", "var = value"], "Evalúa una expresión sustituyendo una variable.", "expresion"),
 }
 
-for _name in (
-    "sin", "cos", "tan", "cot", "sec", "csc",
-    "arcsin", "arccos", "arctan", "arccot", "arcsec", "arccsc",
-    "sinh", "cosh", "tanh", "coth", "sech", "csch",
-    "arcsinh", "arccosh", "arctanh", "arccoth", "arcsech", "arccsch",
-):
-    FUNCIONES_NATIVAS[_name] = _builtin_function(
-        ["theta"], f"Función trigonométrica o hiperbólica {_name}.", "number"
-    )
+SUPERFUNCTIONS_NATIVAS: dict[str, dict[str, str]] = {}
+
+try:
+    executable_builtins = json.loads(subprocess.run(["heza", "--builtins"], capture_output=True, text=True).stdout)
+    functions_bi = executable_builtins.get('builtins-functions', [])
+    for exebi in functions_bi:
+        if "name" in exebi:
+            FUNCIONES_NATIVAS[exebi.get("name")] = _builtin_function(exebi.get("args", []), exebi.get("doc", ""), exebi.get("type", "any"))
+            print(f"loaded: {exebi.get("name")}")
+
+    super_bi = executable_builtins.get('builtins-superfunctions', [])
+    for exebi in super_bi:
+        if "super-index" in exebi:
+            SUPERFUNCTIONS_NATIVAS[exebi.get("super-index")] = {
+                "doc": exebi.get("doc", ""),
+                "type": exebi.get("type", "any")
+            }
+            print(f"loaded: {exebi.get("name")}")
+except Exception as e:
+    print(e)
 
 TIPOS_NATIVOS = {
     'Text': {"type": "builtin_type", "docstring": "Cadena de caracteres nativa."},
@@ -72,7 +47,9 @@ TIPOS_NATIVOS = {
     'Inf': {"type": "builtin_type", "docstring": "Definicion de infinito"},
     'Null': {"type": "builtin_type", "docstring": "Valor nulo"},
     'Nah': {"type": "builtin_type", "docstring": "Indeterminacion (o no existe)"},
-    'Expresion': {"type": "builtin_type", "docstring": "Expresion simbolica mutable"}
+    'Expresion': {"type": "builtin_type", "docstring": "Expresion simbolica mutable"},
+    'Tuple': {"type": "builtin_type", "docstring": "Serie ordena inmutable de datos"},
+    'List': {"type": "builtin_type", "docstring": "Serie mutable de datos ordenados"},
 }
 
 CONSTANTES_NATIVAS = {
@@ -85,6 +62,19 @@ CONSTANTES_NATIVAS = {
         "docstring": "Constante matemática π (3.141592653589793).",
     },
 }
+
+def resolve_superfunction(nombre: str):
+    """
+    Si `nombre` tiene >1 caracteres y su último carácter está en SUPERFUNCTIONS_NATIVAS,
+    devuelve (base_name, suffix, super_info). En caso contrario devuelve None.
+    """
+    if not isinstance(nombre, str) or len(nombre) <= 1:
+        return None
+    suffix = nombre[-1]
+    super_info = SUPERFUNCTIONS_NATIVAS.get(suffix)
+    if not super_info:
+        return None
+    return nombre[:-1], suffix, super_info
 
 from types_models import ObjectType
 

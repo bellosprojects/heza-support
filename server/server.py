@@ -140,7 +140,8 @@ def _get_ast(source_code: str, uri):
     return ast
 
 def validar_codigo(ls: LanguageServer, params):
-    
+    from scope import resolve_superfunction
+
     uri = params.text_document.uri
     text_doc = ls.workspace.get_text_document(uri)
     codigo_fuente = text_doc.source
@@ -158,7 +159,7 @@ def validar_codigo(ls: LanguageServer, params):
             start=Position(line=linea_idx, character=start_u16),
             end=Position(line=linea_idx, character=end_u16),
         )
-    
+
     try:
         _ = _get_ast(source_code=codigo_fuente, uri=uri)
         file_info = HEZA_GLOBAL_CACHE.get(uri)
@@ -177,47 +178,69 @@ def validar_codigo(ls: LanguageServer, params):
                 nombre = use['name']
 
                 actual_scope = scope.buscar_scope(row=fila, col=columna)
-                
-                existe = False
-                usado_antes_de_declarar = False
 
-                while actual_scope is not None:
-                    simbolos = actual_scope.obtener_simbolos_locales()
+                def _buscar_en_cadena_scopes(nombre_simbolo: str):
+                    cur = actual_scope
+                    found = False
+                    before_decl = False
+                    decl_pos = None
 
-                    if nombre in simbolos['variables']:
-                        existe = True
-                        node_declaration = simbolos['variables'][nombre]
+                    while cur is not None:
+                        simbolos = cur.obtener_simbolos_locales()
+                        if nombre_simbolo in simbolos['variables']:
+                            found = True
+                            node_declaration = simbolos['variables'][nombre_simbolo]
+                            if node_declaration and "fila" in node_declaration:
+                                fila_decl = node_declaration["fila"]
+                                col_decl = node_declaration.get("columna", 1)
+                                if fila_decl > fila or (fila_decl == fila and col_decl >= columna):
+                                    before_decl = True
+                                else:
+                                    decl_pos = (fila_decl, col_decl)
+                            break
+                        elif nombre_simbolo in simbolos['funciones'] or nombre_simbolo in simbolos['objetos']:
+                            found = True
+                            break
+                        cur = cur.parent
 
-                        if node_declaration and "fila" in node_declaration:
-                            fila_decl = node_declaration["fila"]
-                            col_decl = node_declaration.get("columna", 1)
+                    return found, before_decl, decl_pos
 
-                            if fila_decl > fila or (fila_decl == fila and col_decl >= columna):
-                                usado_antes_de_declarar = True
-                            else:
-                                declaraciones_usadas.add((fila_decl, col_decl))
-                        break
+                existe, usado_antes_de_declarar, decl_pos = _buscar_en_cadena_scopes(nombre)
+                nombre_reportado = nombre
+                longitud_rango = len(nombre)
 
-                    elif nombre in simbolos['funciones'] or nombre in simbolos['objetos']:
-                        existe = True
-                        break
+                if not existe:
+                    super_match = resolve_superfunction(nombre)
+                    if super_match:
+                        base_name, _, _ = super_match
+                        base_existe, base_antes, base_decl_pos = _buscar_en_cadena_scopes(base_name)
+                        if base_existe:
+                            existe = True
+                            usado_antes_de_declarar = base_antes
+                            decl_pos = base_decl_pos
+                        else:
+                            # El superíndice sí corresponde a una función, pero la variable base no existe:
+                            # se resalta y reporta solo la variable base.
+                            nombre_reportado = base_name
+                            longitud_rango = len(base_name)
+                    # Si el superíndice no es una función registrada, se reporta `nombre` completo (`varᵃ`).
 
-                    actual_scope = actual_scope.parent
+                if decl_pos:
+                    declaraciones_usadas.add(decl_pos)
 
-                # AQUÍ USAMOS _rango_utf16
-                rango = _rango_utf16(fila, columna, len(nombre))
+                rango = _rango_utf16(fila, columna, longitud_rango)
 
                 if not existe:
                     diagnostics.append(Diagnostic(
                         range=rango,
-                        message=f"El identificador '{nombre}' no esta declarado en este scope.",
+                        message=f"El identificador '{nombre_reportado}' no esta declarado en este scope.",
                         severity=DiagnosticSeverity.Warning,
                         source="Heza Analyzer"
                     ))
                 elif usado_antes_de_declarar:
                     diagnostics.append(Diagnostic(
                         range=rango,
-                        message=f"Error de tiempo de ejecucion: La variable '{nombre}' se usa antes de ser asignada.",
+                        message=f"Error de tiempo de ejecucion: La variable '{nombre_reportado}' se usa antes de ser asignada.",
                         severity=DiagnosticSeverity.Error,
                         source="Heza Analyzer"
                     ))
@@ -234,7 +257,6 @@ def validar_codigo(ls: LanguageServer, params):
                 if nodo_var and "fila" in nodo_var:
                     fila_decl, col_decl = nodo_var['fila'], nodo_var.get('columna', 1)
                     if (fila_decl, col_decl) not in declaraciones_usadas:
-                        # AQUÍ TAMBIÉN USAMOS _rango_utf16
                         diagnostics.append(Diagnostic(
                             range=_rango_utf16(fila_decl, col_decl, len(nombre_var)),
                             message=f"La variable '{nombre_var}' está declarada pero nunca se lee.",
@@ -701,22 +723,28 @@ def proveer_definicion(ls: LanguageServer, params: DefinitionParams):
     elif palabra_bajo_cursor in simbolos["variables"]:
         var_info = simbolos['variables'][palabra_bajo_cursor]
         nodo_destino = var_info.get('value') if isinstance(var_info, dict) else var_info
+    else:
+        from scope import resolve_superfunction
+        super_match = resolve_superfunction(palabra_bajo_cursor)
+        if super_match:
+            base_name, _, _ = super_match
+            if base_name in simbolos["variables"]:
+                var_info = simbolos["variables"][base_name]
+                nodo_destino = var_info.get('value') if isinstance(var_info, dict) else var_info
+                palabra_bajo_cursor = base_name
 
     if nodo_destino:
-
         if isinstance(nodo_destino, dict) and 'uri' in nodo_destino:
             target_uri = nodo_destino['uri']
 
         if "fila" in nodo_destino:
             linea_def = nodo_destino["fila"] - 1
-            
             col_def = max(0, nodo_destino.get("columna", 1) - 1)
 
             rango_destino = Range(
                 start=Position(line=linea_def, character=col_def),
                 end=Position(line=linea_def, character=col_def + len(palabra_bajo_cursor))
             )
-            
             return Location(uri=target_uri, range=rango_destino)
 
     return None
@@ -745,23 +773,33 @@ def extraer_docstring(source_code: str, linea_declaracion: int, simbolo='~') -> 
 
 @server.feature(TEXT_DOCUMENT_HOVER)
 def proveer_hover(ls: LanguageServer, params: HoverParams):
+    from scope import resolve_superfunction
+
     uri = params.text_document.uri
     document = ls.workspace.get_text_document(uri)
 
-    palabra_bajo_cursor = extraer_identificador_en_posicion(document.lines[params.position.line], params.position.character)
+    linea_str = document.lines[params.position.line]
+    info_id = extraer_identificador_en_posicion(linea_str, params.position.character)
 
-    if not palabra_bajo_cursor:
+    if not info_id:
         return None
 
-    palabra_bajo_cursor = palabra_bajo_cursor[0]
-    
+    palabra_bajo_cursor, col_inicio_utf16, _ = info_id
+    py_col = _utf16_col_a_py(linea_str, params.position.character)
+    py_start_id = _utf16_col_a_py(linea_str, col_inicio_utf16)
+    py_end_id = py_start_id + len(palabra_bajo_cursor)
+
     row = params.position.line + 1
     col = params.position.character + 1
-    
+
     file_info = HEZA_GLOBAL_CACHE.get(uri)
-    if not file_info: return None
+    if not file_info:
+        return None
 
     scope_actual = file_info['scope'].buscar_scope(row=row, col=col)
+    if not scope_actual:
+        return None
+
     simbolos = scope_actual.obtener_simbolos_visibles()
 
     markdown_result = ""
@@ -777,17 +815,33 @@ def proveer_hover(ls: LanguageServer, params: HoverParams):
             except Exception:
                 pass
 
+    super_match = resolve_superfunction(palabra_bajo_cursor)
+    if super_match:
+        base_name, _, super_info = super_match
+        sobre_superindice = (py_col == py_end_id - 1)
+        if sobre_superindice and scope_actual.buscar_simbolo(nombre=base_name):
+            doc_texto = super_info.get("doc", "")
+            tipo_retorno = super_info.get("type", "any")
+            markdown_result = f"```heza\n{palabra_bajo_cursor} -> {tipo_retorno}\n```"
+            if doc_texto:
+                markdown_result += f"\n---\n{doc_texto}"
+            return Hover(
+                contents=MarkupContent(
+                    kind=MarkupKind.Markdown,
+                    value=markdown_result
+                )
+            )
+
     if palabra_bajo_cursor in simbolos["funciones"]:
         nodo_func = simbolos["funciones"][palabra_bajo_cursor]
         obtener_codigo_fuente_nodo(nodo_func)
         params_str = ", ".join(nodo_func.get('params', nodo_func.get('args', [])))
-        
+
         markdown_result = f"```heza\nfun {palabra_bajo_cursor}({params_str})\n```\n"
-        
+
         if 'docstring' in nodo_func:
             markdown_result += f"---\n{nodo_func['docstring']}"
-
-        elif 'fila' in nodo_func: 
+        elif 'fila' in nodo_func:
             doc = extraer_docstring(target_source_code, nodo_func['fila'])
             if doc:
                 markdown_result += f"---\n{doc}"
@@ -797,7 +851,7 @@ def proveer_hover(ls: LanguageServer, params: HoverParams):
         obtener_codigo_fuente_nodo(nodo_obj)
 
         markdown_result = f"```heza\nobject {palabra_bajo_cursor}\n```\n"
-        
+
         if 'docstring' in nodo_obj:
             doc = nodo_obj['docstring']
             markdown_result += f"---\n{doc}"
@@ -854,6 +908,8 @@ def proveer_resaltado_semantico(ls: LanguageServer, params: SemanticTokensParams
 
     file_info = HEZA_GLOBAL_CACHE.get(uri)
 
+    from scope import resolve_superfunction
+
     if file_info:
         global_scope = file_info['scope']
 
@@ -862,28 +918,39 @@ def proveer_resaltado_semantico(ls: LanguageServer, params: SemanticTokensParams
             linea_str = lineas_src[linea_actual] if linea_actual < len(lineas_src) else ""
             py_start = max(0, col - 1)
 
-            # Convertimos columna y longitud a UTF-16 para VS Code
-            col_actual_utf16 = _py_col_a_utf16(linea_str, py_start)
-            longitud_utf16 = _utf16_len(nombre)
-
-            # Para buscar el scope interno en Python seguimos usando fila y col del lexer
             scope_actual = global_scope.buscar_scope(row=fila, col=col)
             if not scope_actual:
                 scope_actual = global_scope
 
             simbolos = scope_actual.obtener_simbolos_visibles()
-            tipo_token = -1
+
+            # Lista de (py_offset_inicio, longitud_py, tipo_token_str)
+            segmentos: list[tuple[int, int, str]] = []
 
             if nombre in simbolos["funciones"]:
-                tipo_token = TOKENS_TYPES.index('function')
+                segmentos.append((0, len(nombre), 'function'))
             elif nombre in simbolos["objetos"]:
-                tipo_token = TOKENS_TYPES.index('class')
+                segmentos.append((0, len(nombre), 'class'))
             elif nombre in simbolos["variables"]:
-                tipo_token = TOKENS_TYPES.index('variable')
+                segmentos.append((0, len(nombre), 'variable'))
+            else:
+                super_match = resolve_superfunction(nombre)
+                if super_match:
+                    base_name, suffix, _ = super_match
+                    if (
+                        base_name in simbolos["variables"]
+                        or base_name in simbolos["funciones"]
+                        or base_name in simbolos["objetos"]
+                    ):
+                        segmentos.append((0, len(base_name), 'variable'))
+                        segmentos.append((len(base_name), len(suffix), 'function'))
 
-            if tipo_token != -1:
+            for seg_offset, seg_len, tipo_str in segmentos:
+                tipo_token = TOKENS_TYPES.index(tipo_str)
+                col_actual_utf16 = _py_col_a_utf16(linea_str, py_start + seg_offset)
+                longitud_utf16 = _utf16_len(nombre[seg_offset:seg_offset + seg_len])
+
                 delta_linea = linea_actual - linea_anterior
-
                 if delta_linea > 0:
                     delta_col = col_actual_utf16
                 else:
